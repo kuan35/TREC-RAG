@@ -1,0 +1,36 @@
+# Local credentials and machine-specific configuration
+.env
+.env.*
+!.env.local.example
+.curlrc.pyserini-rest
+
+# Local dependencies and caches
+.venv/
+__pycache__/
+*.py[cod]
+cache/
+external/
+
+# Local agent/tool state
+.claude/
+.codex/
+.agents/
+AGENTS.md
+
+# Weekly reports, slide decks, and presentation tooling outputs
+runs/decks/
+*.pptx
+*.docx
+*.inspect.ndjson
+/week*_*.pdf
+/week*_*.txt
+/week*_*.md
+
+# One-off experiments and verbose execution traces
+/src/compare_models_*.py
+/src/diagnose_*.py
+/src/test_new_key_model.py
+/src/trace_*.py
+/runs/rag/*.log
+/runs/rag/*_log.txt
+/runs/rag/trace_*.txt
