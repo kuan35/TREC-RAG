@@ -93,11 +93,9 @@ def validate(path):
                         "is not a list"
                     )
                     continue
-                if not citations:
-                    errors.append(
-                        f"line {lineno} (topic {narrative_id}): answer[{i}] has no citations "
-                        "(every sentence must be grounded)"
-                    )
+                # 2026-07-29 rag-task.md update: an empty citations array is
+                # structurally valid (support score 0 for weighted recall,
+                # excluded from citation precision) - do not reject it.
                 if len(citations) > MAX_CITATIONS_PER_SENTENCE:
                     errors.append(
                         f"line {lineno} (topic {narrative_id}): answer[{i}] has "

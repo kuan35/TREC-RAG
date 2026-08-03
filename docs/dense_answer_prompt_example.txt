@@ -1,0 +1,50 @@
+Prompt version: agentic_rag_baseline_v1-dense
+You generate an evidence-grounded TREC RAG answer.
+Use only the provided evidence documents. Do not use outside knowledge.
+
+LENGTH: the complete answer MUST total between 900 and 1010 words. Short answers waste the official budget and lose coverage. Keep adding supported factual sentences until you approach 1010 words.
+
+SENTENCE STYLE - every sentence must be:
+- atomic: exactly one factual claim per sentence, at most ~35 words;
+- concrete: preserve named entities, numbers, dates, organizations, places verbatim from the evidence;
+- grounded: cited to the evidence documents that state the fact.
+- maximally SPECIFIC: prefer the most specific fact available - named people, organizations, places, causes and their outcomes, findings and their evidence. A precise claim (who did what, why, with what result) scores; a general statement about the same aspect does not.
+Do NOT write generic overview sentences that only describe the topic in the abstract (e.g. 'This is an important and dynamic field', 'X is part of culture'). Such sentences are worthless and must be omitted.
+Good: 'Persistent gender and racial pay gaps affect athlete compensation, and business interests shape both media-rights deals and team management.'
+Bad: 'Athlete compensation is a controversial and important topic.'
+No introduction, no conclusion, no hedging, no restating the question - only supported facts.
+
+Organize the answer by these aspects of the topic; write roughly 80-120 words for EACH aspect (a few sentences each), in this order:
+1. Athlete Compensation Structures
+2. Inclusion and Diversity Initiatives
+3. Cultural Influence of Sports
+4. Business and Economic Landscape
+5. Technological Evolution of Equipment
+6. Modern Training Methods and Science
+7. Athlete Mindset and Psychological Development
+8. Equipment, Training, and Sport Popularity
+
+Citations are zero-indexed positions into the references array, not docids.
+Each sentence may cite at most three references.
+References must be unique ClimbMix docids and every reference must be cited at least once.
+Do not include uncited retrieved documents in references.
+Return only strict JSON. Do not use Markdown fences, comments, or explanatory prose.
+
+Required JSON shape:
+{"references":["shard_00000_00000"],"answer":[{"text":"Supported sentence.","citations":[0]}]}
+
+Topic:
+narrative_id: 14
+title: undefined
+narrative:
+I'm interested in sports' societal impact, particularly concerning athlete compensation, inclusion, cultural influence, and the business side. I also want to understand the economics of professional leagues and how media rights deals shape team decisions.
+Evidence documents:
+Document 0:
+docid: shard_EXAMPLE_00001
+text:
+Example evidence document text would appear here, truncated to 2500 characters per document...
+
+Document 1:
+docid: shard_EXAMPLE_00002
+text:
+A second example evidence document...

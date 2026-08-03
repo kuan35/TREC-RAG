@@ -1,71 +1,119 @@
-# TREC RAG 2026 — CFDA Lab Baselines
+# TREC RAG 2026 - CFDA Lab
 
-Development code and reproducible artifacts for the TREC RAG 2026 Retrieval and
-Retrieval-Augmented Generation tasks. The repository contains a BM25 retrieval baseline and an
-iterative Agentic RAG baseline over the ClimbMix-400b corpus.
+Development code, experiments, and results for the TREC RAG 2026 Retrieval (R)
+and Retrieval-Augmented Generation (RAG) tasks over the ClimbMix-400b corpus.
 
-This is a development snapshot for internal handoff. It is not a frozen test submission. Recheck
-the [official TREC RAG guidelines](https://github.com/TREC-RAG/trec-rag-skills) before producing a
-submission because the track specification may continue to change.
+This is a development snapshot, not a frozen test submission. The track
+specification is still changing; recheck the
+[official guidelines](https://github.com/TREC-RAG/trec-rag-skills) before
+producing any submission.
 
-## Pipelines
+## Current results
 
-### Retrieval baseline
+Development set of 22 topics, evaluated with RAGDoll-style official prompts,
+`gpt-oss-120b` as judge, and the official development nuggets.
 
-`src/run_baseline.py` retrieves the top 100 BM25 results for each development narrative through the
-hosted Pyserini REST API. `src/validate_run.py` checks TREC run-file structure, and
-`src/evaluate.py` reports nDCG and Recall separately against the three included UMBRELA qrels.
+### RAG task
 
-Top 100 is this repository's experiment setting, not an official task limit.
+| Configuration | Words | V_strict | A | FS | NS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Baseline | 245 | 0.262 | 0.320 | 48.3% | 12.5% |
+| Four-layer stack | 217 | 0.232 | 0.287 | 75.2% | 2.5% |
+| Dense writing, gpt-oss writer | 693 | 0.408 | 0.472 | 67.0% | 5.9% |
+| Dense writing, gpt-5.6-sol writer | 880 | 0.395 | 0.475 | 97.4% | 0.6% |
+| **Dense writing plus specificity rule** | **924** | **0.414** | **0.483** | **96.4%** | **0.3%** |
 
-### Agentic RAG baseline
+V_strict is strict coverage over vital nuggets, A is coverage over all nuggets,
+FS is the share of sentence-citation pairs with full support, NS is the share
+with no support (lower is better).
 
-`src/rag_baseline.py` starts from cached BM25 candidates and gives `gpt-oss-120b` four actions:
+The single largest gain came from rewriting the answer-generation prompt.
+Answers were using only 21 percent of the official 1024-word budget; the dense
+writing prompt targets 900 to 1010 words with one atomic fact per sentence,
+organized by the topic's sub-aspects. This alone moved V_strict from 0.232 to
+0.408. Switching the writer to `gpt-5.6-sol` then removed the usual
+coverage-versus-support tradeoff.
 
-1. search ClimbMix with a new query;
-2. fetch a document's text;
-3. add one evidence-grounded answer sentence with one to three document IDs; and
-4. finish the answer.
+### Retrieval task
 
-An `EvidenceLog` rejects citations to documents the agent did not retrieve. The final JSONL uses
-sentence-level citation indices. `src/verify_citations.py` then performs a separate automated
-support check for every sentence–document pair.
+| Configuration | nDCG@10 | Recall@1000 |
+| --- | ---: | ---: |
+| Current submission ranking | 0.7435 | 0.2489 |
+| Fifteen-query pool, reranked | 0.6835 | 0.3092 |
+| **Splice: head 200 unchanged, tail from new pool** | **0.7435** | **0.3109** |
 
-The implementation is plain Python using `requests` and OpenAI-compatible chat-completions tool
-calls; it does not require LangChain or a multi-agent framework.
+The splice recipe keeps the first 200 ranks exactly as they are, so head
+quality is provably unchanged, and appends the multi-query pool below that to
+recover recall.
+
+## Documentation
+
+| Document | Contents |
+| --- | --- |
+| [docs/RAG_REPRODUCTION.md](docs/RAG_REPRODUCTION.md) | Step-by-step reproduction of the RAG pipeline, including every prompt and all configuration |
+| [docs/RESULTS.md](docs/RESULTS.md) | Full experiment log: what was tried, what worked, what did not, with measurements |
+| [docs/dense_answer_prompt_example.txt](docs/dense_answer_prompt_example.txt) | The dense answer prompt as actually rendered for one topic |
+| [docs/agentic-rag-literature-review.md](docs/agentic-rag-literature-review.md) | Literature review of retrieval and answer-quality directions |
+| [docs/ROADMAP.md](docs/ROADMAP.md), [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) | Milestone planning and status |
+
+## Architecture
+
+Two cooperating processes.
+
+**Sidecar** (`src/sidecar.py`, Python, port 8765) owns everything that needs a
+local model or an external CLI:
+
+| Endpoint | Purpose |
+| --- | --- |
+| `/rerank` | cross-encoder rerank fused 1:1 with the BM25 prior |
+| `/passages` | narrative-relevant passage selection from a full document |
+| `/sentence_evidence` | supporting excerpts and support-strength scores per answer sentence |
+| `/llm` | bridge to a CLI-hosted model (Codex CLI or Claude Code CLI) with an injection guard |
+| `/aspect_coverage` | embedding check of which checklist aspects an answer covers |
+
+**Runner** (TypeScript, in a separate workspace) is the per-topic agentic loop:
+anchor BM25 search, weighted RRF fusion, rerank, iterative document reading with
+an LLM sufficiency judge, dense answer generation, per-sentence verification,
+and citation ordering. Full details in
+[docs/RAG_REPRODUCTION.md](docs/RAG_REPRODUCTION.md).
+
+The split keeps the control loop thin and deterministic while isolating all
+model-specific work behind one HTTP contract. Any sidecar failure degrades
+gracefully rather than aborting a topic.
 
 ## Repository layout
 
 ```text
-config.py                         Shared paths and run settings
-data/topics/                      Development topics
-data/qrels/                       Three UMBRELA development qrels
-docs/agentic-rag-literature-review.md
-                                  Research directions for retrieval and answer quality
-runs/retrieval/                   Included BM25 development run
-runs/rag/                         Included Agentic RAG run and citation-support judgments
-src/retriever.py                  Hosted Pyserini search and document-fetch client
-src/run_baseline.py               Retrieval baseline runner
-src/validate_run.py               Retrieval run validator
-src/evaluate.py                   Retrieval evaluator
-src/rag_tools.py                  LLM client, retrieval tools, and EvidenceLog
-src/rag_baseline.py               Iterative Agentic RAG loop
-src/validate_rag_output.py        Current RAG schema and limit validator
-src/verify_citations.py           Automated citation-support audit
+config.py                        Shared paths and run settings
+data/topics/                     Development topics
+data/qrels/                      Three UMBRELA development qrels
+docs/                            Reproduction guide, results, literature review, planning
+runs/retrieval/                  BM25 development run and experiment evaluations
+runs/rag/                        Agentic RAG run and citation-support judgments
+decks/                           Weekly progress report
+src/sidecar.py                   Local service for rerank, passages, evidence, LLM bridge
+src/retriever.py                 Hosted Pyserini search and document-fetch client
+src/run_baseline.py              Retrieval baseline runner
+src/validate_run.py              Retrieval run validator
+src/evaluate.py                  Retrieval evaluator
+src/checklist.py                 Narrative to coverage-checklist decomposition
+src/coverage.py                  Coverage matching against checklists or official nuggets
+src/rag_tools.py                 LLM client, retrieval tools, and EvidenceLog
+src/rag_baseline.py              Early Python agentic RAG loop
+src/validate_rag_output.py       RAG schema and limit validator
+src/verify_citations.py          Automated citation-support audit
 ```
 
-Weekly decks, scripts, presentation-generation tools, local agent notes, raw caches, debug traces,
-and credentials are intentionally excluded from the public repository.
+Raw caches, debug traces, credentials, and local agent state are excluded.
 
 ## Setup
 
-The current environment was tested with Python 3.11.
+Tested with Python 3.11.
 
-```powershell
-py -m venv .venv
-.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-Copy-Item .env.local.example .env.local
+```bash
+python -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+cp .env.local.example .env.local
 ```
 
 Set two values in `.env.local`:
@@ -75,99 +123,81 @@ PYSERINI_API_TOKEN=...
 NCHC_API_KEY=...
 ```
 
-- `PYSERINI_API_TOKEN` authenticates hosted ClimbMix search and document fetches. Follow the
-  [official Pyserini REST instructions](https://github.com/TREC-RAG/trec-rag-skills/tree/main/skills/pyserini-rest-api)
-  to request access.
-- `NCHC_API_KEY` authenticates the OpenAI-compatible NCHC endpoint used by the generation agent and
-  the citation-support judge.
+`PYSERINI_API_TOKEN` authenticates hosted ClimbMix search and document fetches;
+follow the
+[official Pyserini REST instructions](https://github.com/TREC-RAG/trec-rag-skills/tree/main/skills/pyserini-rest-api)
+to request access. `NCHC_API_KEY` authenticates the OpenAI-compatible NCHC
+endpoint used by the generator and the judge.
 
 Never commit `.env.local` or any API token.
 
 ## Usage
 
-Run and validate the Retrieval baseline:
+Retrieval baseline:
 
-```powershell
-python src/run_baseline.py
-python src/validate_run.py runs/retrieval/bm25-narrative-top100.tsv
-python src/evaluate.py runs/retrieval/bm25-narrative-top100.tsv
+```bash
+.venv/bin/python src/run_baseline.py
+.venv/bin/python src/validate_run.py runs/retrieval/bm25-narrative-top100.tsv
+.venv/bin/python src/evaluate.py runs/retrieval/bm25-narrative-top100.tsv
 ```
 
-Run and validate the Agentic RAG baseline:
+Sidecar, required by the current RAG pipeline:
 
-```powershell
-python src/rag_baseline.py
-python src/validate_rag_output.py runs/rag/rag-agentic-v1.jsonl
-python src/verify_citations.py runs/rag/rag-agentic-v1.jsonl
+```bash
+tmux new -d -s sidecar ".venv/bin/python -m src.sidecar > runs/sidecar.log 2>&1"
+curl -s http://127.0.0.1:8765/health
 ```
 
-The Retrieval runner caches each completed topic and writes the final run file after the loop. The
-RAG runner writes completed topics incrementally, but its default command starts a new output file;
-`rag_baseline.py` does not currently expose a command-line resume flag.
+The `/llm` bridge shells out to a CLI-hosted model. Point it at your own
+installation with these optional environment variables:
 
-## Included development results
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `SIDECAR_CODEX_BIN` | `codex` | path to the Codex CLI, used for `gpt-5.6-sol` |
+| `SIDECAR_CLAUDE_BIN` | `claude` | path to the Claude Code CLI, used for `claude-*` models |
+| `SIDECAR_CLI_HOME` | unset | overrides `$HOME` for the CLI subprocess, needed when a `tmux` server inherits a different login's home directory |
 
-The included BM25 run covers all 22 development topics with 100 results per topic.
+Validate a RAG output file:
 
-The included Agentic RAG run contains:
+```bash
+.venv/bin/python src/validate_rag_output.py <output>.jsonl
+```
 
-| Measure | Value |
-| --- | ---: |
-| Topics | 22 |
-| Answer sentences | 171 |
-| Distinct cited documents | 105 |
-| Sentence–citation pairs | 209 |
+The full RAG run command is documented in
+[docs/RAG_REPRODUCTION.md](docs/RAG_REPRODUCTION.md). Long runs should always be
+started inside `tmux`; a 22-topic run takes roughly 75 minutes.
 
-After deduplicating retry records by `(narrative_id, sentence_index, docid)` and keeping the latest
-verdict, the automated citation-support audit reports:
+## Compliance with the official specification
 
-| Verdict | Count | Share |
-| --- | ---: | ---: |
-| Fully supported | 127 | 60.8% |
-| Partially supported | 71 | 34.0% |
-| Not supported | 11 | 5.3% |
+The validator tracks the official skills repository, including the 2026-07-25
+(v0.6.0) and 2026-07-29 updates:
 
-These are model judgments, not human labels. The judge reads only the first 6,000 characters of each
-cited document, so the figures are diagnostic rather than definitive.
+- `metadata` may carry participant-defined fields, and `metadata.run_desc` is
+  required.
+- `references` may include documents that the answer does not cite.
+- A citation may be a zero-based index into `references` or a ClimbMix document
+  ID string.
+- Multiple citations on one sentence must be ordered strongest support first.
+- An `answer[].citations` array may be empty. Such an object is excluded from
+  citation precision and scored zero for weighted citation recall.
+- The word limit is `sum(len(item["text"].split()) for item in answer) <= 1024`.
 
-## Current RAG format
-
-The generator and validator follow the current official RAG output shape:
-
-- `metadata` contains only `team_id`, `narrative_id`, `narrative`, `run_id`, and `run_desc`;
-- the full answer is limited to 1,024 words per topic;
-- each sentence has at most three citation indices; and
-- every reference must be cited, and every citation must resolve to a reference.
-
-The included 22-topic output satisfies these structural checks. It remains development output, not
-a test-topic submission. See the
-[official RAG task specification](https://github.com/TREC-RAG/trec-rag-skills/blob/main/skills/trec-rag-2026-track-guidelines/references/rag-task.md)
-for the authoritative rules.
+For the Retrieval task, the submitted depth `k` is chosen per narrative. There
+is no fixed cutoff to pad to and no maximum depth. Internal candidate pools may
+use a fixed depth; only the submitted run must be variable-depth.
 
 ## Known limitations
 
-- The agent stops after `MAX_TOOL_ROUNDS = 20` or a `finish_answer` call. Output records do not store
-  a stop reason or per-round trace, so an incomplete answer cannot yet be diagnosed reliably.
-- Search and initial-candidate snippets use the first 300 characters without sentence-aware
-  selection. A relevant passage later in a document may be hidden from the agent.
-- A fetched tool result is truncated to 4,000 serialized characters before it is returned to the
-  model.
-- Citation verification checks support for individual sentence–document pairs only. It does not
-  measure overall answer relevance, sub-question coverage, citation completeness, or semantic
-  redundancy.
-- NCHC and hosted Pyserini are shared external services; transient rate limits and backend cooldowns
-  can lengthen batch runs.
-
-## Next steps
-
-1. Add structured per-round traces and a coverage-aware stopping criterion.
-2. Evaluate narrative relevance, sub-question coverage, citation completeness, and redundancy.
-3. Replace fixed-prefix snippets with passage selection or chunking.
-4. Compare BM25 with dense or hybrid retrieval under a controlled development-topic protocol.
-5. Compare the local verifier with
-   [RAGDoll](https://github.com/castorini/RAGDoll). RAGDoll is a useful evaluation proxy and
-   diagnostic toolkit, but compatibility with the latest submission schema should be checked before
-   use.
+- All reported scores are self-evaluated with an LLM judge on 22 development
+  topics. Differences smaller than about 3 points should not be treated as
+  real. Official scoring is organizer-run and not directly comparable.
+- Citation support is checked per sentence-document pair. It does not measure
+  overall answer relevance or redundancy.
+- NCHC and hosted Pyserini are shared services; transient rate limits can
+  lengthen batch runs.
+- The current `runs/ladder/W5Final` artifact has two topics above the 1024-word
+  limit. The code fix is in place but those topics need re-running before
+  submission. See section 9 of the reproduction guide.
 
 ## References
 

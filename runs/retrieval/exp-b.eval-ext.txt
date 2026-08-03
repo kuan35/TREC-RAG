@@ -1,0 +1,21 @@
+
+rag25-climbmix-umbrela-codex-gpt5.5-medium-reasoning-v1+nchc-additions.qrels
+  ndcg_cut_10: 0.7097
+  ndcg_cut_100: 0.5571
+  ndcg_cut_20: 0.6632
+  recall_100: 0.0811
+  recall_1000: 0.2553
+
+rag25-climbmix-umbrela-ministral-3-14b-instruct-2512-v2+nchc-additions.qrels
+  ndcg_cut_10: 0.8189
+  ndcg_cut_100: 0.6523
+  ndcg_cut_20: 0.7742
+  recall_100: 0.0832
+  recall_1000: 0.2597
+
+rag25-climbmix-umbrela-qwen3.5-9b-v2+nchc-additions.qrels
+  ndcg_cut_10: 0.7339
+  ndcg_cut_100: 0.6238
+  ndcg_cut_20: 0.7069
+  recall_100: 0.0781
+  recall_1000: 0.2474
