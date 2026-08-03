@@ -45,12 +45,9 @@ def validate(path):
             for field in REQUIRED_METADATA_FIELDS:
                 if field not in metadata:
                     errors.append(f"line {lineno}: metadata missing '{field}'")
-            extra_metadata = set(metadata) - REQUIRED_METADATA_FIELDS
-            if extra_metadata:
-                errors.append(
-                    f"line {lineno}: metadata has unsupported field(s): "
-                    f"{sorted(extra_metadata)}"
-                )
+            # skills v0.6.0 (2026-07-25): participant-defined extra metadata
+            # fields are explicitly welcome; only the five required keys are
+            # validated.
             for field in REQUIRED_METADATA_FIELDS:
                 value = metadata.get(field)
                 if not isinstance(value, str) or not value.strip():
@@ -107,19 +104,24 @@ def validate(path):
                         f"{len(citations)} citations; maximum is "
                         f"{MAX_CITATIONS_PER_SENTENCE}"
                     )
-                if len(set(c for c in citations if type(c) is int)) != len(citations):
+                # skills v0.6.0: a citation may be a zero-based integer index
+                # OR a docid string that exactly matches a references entry.
+                if len(set(map(repr, citations))) != len(citations):
                     errors.append(
                         f"line {lineno} (topic {narrative_id}): answer[{i}] has "
-                        "duplicate or non-integer citations"
+                        "duplicate citations"
                     )
                 for c in citations:
-                    if type(c) is not int or c < 0 or c >= len(references):
+                    if type(c) is int and 0 <= c < len(references):
+                        cited_indices.add(c)
+                    elif isinstance(c, str) and c in references:
+                        cited_indices.add(references.index(c))
+                    else:
                         errors.append(
                             f"line {lineno} (topic {narrative_id}): answer[{i}] citation "
-                            f"{c!r} is not a valid index into references (len={len(references)})"
+                            f"{c!r} is neither a valid index nor a docid present in "
+                            f"references (len={len(references)})"
                         )
-                        continue
-                    cited_indices.add(c)
 
             if answer_word_count > MAX_ANSWER_WORDS:
                 errors.append(
@@ -127,12 +129,13 @@ def validate(path):
                     f"{answer_word_count} words; maximum is {MAX_ANSWER_WORDS}"
                 )
 
+            # skills v0.6.0: uncited references are allowed and do not hurt
+            # the score - report as information, never as an error.
             uncited = set(range(len(references))) - cited_indices
             if uncited:
-                uncited_docids = [references[i] for i in sorted(uncited)]
-                errors.append(
-                    f"line {lineno} (topic {narrative_id}): references not cited by any "
-                    f"sentence: {uncited_docids}"
+                print(
+                    f"note: line {lineno} (topic {narrative_id}): "
+                    f"{len(uncited)} uncited reference(s) (allowed under v0.6.0)"
                 )
 
             string_references = [docid for docid in references if isinstance(docid, str)]

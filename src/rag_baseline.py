@@ -6,6 +6,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from config import (
+    CHECKLIST_PATH,
     RAG_RUN_DESC,
     RAG_RUN_ID,
     RAG_OUTPUT_PATH,
@@ -14,6 +15,15 @@ from config import (
     TOPICS_PATH,
 )
 from src.common import load_nchc_key, load_token, load_topics
+from src.coverage import (
+    coverage_summary,
+    load_coverage_items,
+    update_from_evidence,
+    update_from_sentence,
+    vital_items_needing_write,
+    vital_items_unsearched,
+)
+from src.passages import select_passages
 from src.rag_tools import EvidenceLog, NCHCClient, NCHCError, TOOLS, dispatch_tool_call
 from src.trace import NullTracer, TraceWriter
 
@@ -92,8 +102,12 @@ SYSTEM_PROMPT = (
 )
 
 
-def load_cached_candidates(qid):
-    path = os.path.join(RAW_CACHE_DIR, f"{qid}.json")
+def load_cached_candidates(qid, packet_dir=None):
+    # packet_dir overrides where the initial evidence packet's candidates come
+    # from (e.g. a reranked/fused pool built by the M5 retrieval work, kept in
+    # its own directory so the BM25 cache identity is never polluted).
+    # Default stays the legacy BM25 cache.
+    path = os.path.join(packet_dir or RAW_CACHE_DIR, f"{qid}.json")
     if not os.path.exists(path):
         return []
     with open(path, encoding="utf-8") as f:
@@ -114,11 +128,29 @@ def _extract_text(doc):
     return ""
 
 
-def initial_evidence_packet(candidates, evidence_log, max_docs=20, snippet_chars=300):
+def initial_evidence_packet(candidates, evidence_log, max_docs=20, snippet_chars=300,
+                             query=None, max_passages_per_doc=2, tracer=None, qid=None):
     packet = []
     for c in candidates[:max_docs]:
         docid = c["docid"]
-        snippet = _extract_text(c.get("doc")).strip().replace("\n", " ")[:snippet_chars]
+        full_text = _extract_text(c.get("doc")).strip()
+        passages = (
+            select_passages(full_text, query, max_passages=max_passages_per_doc)
+            if query else []
+        )
+        if passages:
+            snippet = " ... ".join(p["text"] for p in passages)
+            if tracer is not None:
+                tracer.emit(
+                    "passage_selection", qid, action="initial_packet_snippet",
+                    docids=[{"docid": docid}], query=query,
+                    passages=[
+                        {"offset": p["offset"], "score": p["score"], "reason": p["reason"]}
+                        for p in passages
+                    ],
+                )
+        else:
+            snippet = full_text.replace("\n", " ")[:snippet_chars]
         evidence_log.add(docid, snippet)
         packet.append({"docid": docid, "rank": c["rank"], "snippet": snippet})
     return packet
@@ -206,16 +238,40 @@ def _trace_docids(name, args, tool_result):
 
 
 def run_topic(qid, narrative, pyserini_token, nchc_client, model=None,
-              temperature=0.0, reasoning_effort=None, candidate_k=20,
+              temperature=0.0, reasoning_effort=None, seed=None, candidate_k=20,
               max_tool_rounds=MAX_TOOL_ROUNDS, default_search_hits=20,
-              run_id=None, run_desc=None, tracer=None):
+              run_id=None, run_desc=None, tracer=None,
+              enable_coverage_gate=True, nuggets_path=CHECKLIST_PATH,
+              packet_dir=None):
     model = model or MODEL
     run_id = run_id or RAG_RUN_ID
     run_desc = run_desc or RAG_RUN_DESC
     tracer = tracer or NullTracer()
     evidence_log = EvidenceLog()
-    candidates = load_cached_candidates(qid)
-    packet = initial_evidence_packet(candidates, evidence_log, max_docs=candidate_k)
+    # M2 (test-topic rework): the gate's checklist now defaults to the
+    # GENERATED checklist file (works for any topic, test topics included);
+    # the official nugget file is evaluation-only. `nuggets_path` still
+    # accepts either - both use the same file format.
+    # coverage_items is [] whenever the gate is disabled or this topic has no
+    # checklist entry - every coverage-related check below is then a no-op and
+    # the loop degrades to pre-M2 behavior cleanly. That degradation must
+    # never be silent (a submitted run would quietly lose the whole gate), so
+    # it is printed AND traced.
+    coverage_items = load_coverage_items(qid, nuggets_path) if enable_coverage_gate else []
+    if enable_coverage_gate and not coverage_items:
+        print(f"  [coverage] WARNING qid {qid}: no checklist entry in "
+              f"{nuggets_path} - coverage gate INACTIVE for this topic")
+        tracer.emit("coverage_gate_inactive", qid,
+                    checklist_path=str(nuggets_path))
+
+    def _coverage_snapshot():
+        return coverage_summary(coverage_items) if coverage_items else None
+
+    candidates = load_cached_candidates(qid, packet_dir=packet_dir)
+    packet = initial_evidence_packet(
+        candidates, evidence_log, max_docs=candidate_k,
+        query=narrative, tracer=tracer, qid=qid,
+    )
 
     user_prompt = (
         f"Topic narrative:\n{narrative}\n\n"
@@ -230,6 +286,7 @@ def run_topic(qid, narrative, pyserini_token, nchc_client, model=None,
     collected_sentences = []
     finished = False
     stop_reason = None
+    empty_response_retried = False
     stop_error = None
     round_num = -1
     try:
@@ -237,11 +294,42 @@ def run_topic(qid, narrative, pyserini_token, nchc_client, model=None,
             if round_num > 0:
                 time.sleep(2)  # be gentle on the shared NCHC rate limit, within a topic too
 
+            # M2 retrieval-gap gate: once there are too few rounds left to
+            # both search AND write up everything already found, stop
+            # offering search_climbmix/fetch_doc at all - the API-level tool
+            # schema is what the model can literally call, so this is a hard
+            # constraint, not a prompt suggestion it can ignore.
+            remaining_rounds = max_tool_rounds - round_num
+            needing_write = vital_items_needing_write(coverage_items)
+            synthesis_only = bool(coverage_items) and remaining_rounds <= len(needing_write) + 1
+            tools_for_round = (
+                [ADD_SENTENCE_TOOL, FINISH_ANSWER_TOOL] if synthesis_only else ALL_TOOLS
+            )
+            if synthesis_only and needing_write:
+                messages.append({
+                    "role": "user",
+                    "content": (
+                        f"Coverage reminder: you already found evidence for "
+                        f"{len(needing_write)} aspect(s) but haven't written "
+                        "about them yet: "
+                        + "; ".join(i.question for i in needing_write)
+                        + f". Only {remaining_rounds} round(s) remain, and "
+                        "search/fetch are no longer available. Call "
+                        "add_sentence for each of these now, then call "
+                        "finish_answer."
+                    ),
+                })
+            tracer.emit(
+                "coverage_state", qid, round=round_num,
+                coverage_state=_coverage_snapshot(), synthesis_only=synthesis_only,
+            )
+
             t0 = time.time()
             try:
                 result = nchc_client.chat(
-                    model=model, messages=messages, tools=ALL_TOOLS,
+                    model=model, messages=messages, tools=tools_for_round,
                     temperature=temperature, reasoning_effort=reasoning_effort,
+                    seed=seed,
                 )
             except NCHCError as e:
                 # A single topic's model errors (after the client's own retries
@@ -260,6 +348,29 @@ def run_topic(qid, narrative, pyserini_token, nchc_client, model=None,
             tool_calls = message.get("tool_calls")
 
             if not tool_calls:
+                # One retry before treating an empty response as terminal.
+                # Motivated by a real M4 observation: Nemotron once found
+                # evidence for every checklist item, then returned a response
+                # with no tool call at all - the whole topic produced zero
+                # sentences. An empty response can be a one-off glitch (this
+                # is a nondeterministic shared endpoint); a nudge costs one
+                # round and is bounded to a single attempt per run.
+                if not empty_response_retried:
+                    empty_response_retried = True
+                    tracer.emit(
+                        "model_response", qid, round=round_num,
+                        action="empty_response_retry", latency=latency,
+                    )
+                    messages.append({
+                        "role": "user",
+                        "content": (
+                            "Your last reply contained no tool call. You must "
+                            "respond with a tool call: add_sentence to write "
+                            "up evidence you have found, or finish_answer if "
+                            "the answer is complete."
+                        ),
+                    })
+                    continue
                 tracer.emit(
                     "model_response", qid, round=round_num, action="no_tool_call",
                     latency=latency,
@@ -277,9 +388,38 @@ def run_topic(qid, narrative, pyserini_token, nchc_client, model=None,
                     args = {}
 
                 t1 = time.time()
+                coverage_changed = []
+                reason_code = None
                 if name == "finish_answer":
-                    finished = True
-                    tool_result = {"status": "answer finalized"}
+                    # M2 gate: refuse to finish while vital coverage items
+                    # have evidence sitting unwritten - this is what actually
+                    # fixes the "found it but never wrote it" regression,
+                    # rather than just hoping the model remembers.
+                    still_needing_write = vital_items_needing_write(coverage_items)
+                    if still_needing_write:
+                        finished = False
+                        reason_code = "rejected_finish_vital_unwritten"
+                        tool_result = {
+                            "status": "rejected",
+                            "reason": (
+                                "vital aspects have evidence but are not yet "
+                                "written: "
+                                + "; ".join(i.question for i in still_needing_write)
+                                + ". Call add_sentence for these before finishing."
+                            ),
+                        }
+                    else:
+                        # Vital items never searched successfully are not
+                        # forced to loop forever - marked blocked, transparent
+                        # in the trace, and finish is allowed to proceed.
+                        for item in vital_items_unsearched(coverage_items):
+                            item.status = "blocked"
+                            item.blocked_reason = "no_evidence_found_before_finish"
+                            coverage_changed.append(item.id)
+                        if coverage_changed:
+                            reason_code = "blocked_at_finish"
+                        finished = True
+                        tool_result = {"status": "answer finalized"}
                 elif name == "add_sentence":
                     if isinstance(args, dict) and args.get("text"):
                         collected_sentences.append(
@@ -292,6 +432,10 @@ def run_topic(qid, narrative, pyserini_token, nchc_client, model=None,
                             "status": "added",
                             "sentence_index": len(collected_sentences) - 1,
                         }
+                        if coverage_items:
+                            coverage_changed = update_from_sentence(coverage_items, args["text"])
+                            if coverage_changed:
+                                reason_code = "sentence_matched"
                     else:
                         tool_result = {"status": "error", "message": "missing 'text'"}
                 else:
@@ -299,9 +443,30 @@ def run_topic(qid, narrative, pyserini_token, nchc_client, model=None,
                         tool_result = dispatch_tool_call(
                             name, args, pyserini_token, evidence_log,
                             default_search_hits=default_search_hits,
+                            tracer=tracer, qid=qid, query=narrative,
                         )
                     except Exception as e:
                         tool_result = {"error": str(e)}
+                    has_error = isinstance(tool_result, dict) and tool_result.get("error")
+                    if coverage_items and not has_error:
+                        if name == "search_climbmix" and isinstance(tool_result, list):
+                            for r in tool_result:
+                                if isinstance(r, dict):
+                                    coverage_changed.extend(
+                                        update_from_evidence(
+                                            coverage_items, r.get("docid"),
+                                            r.get("snippet", ""),
+                                        )
+                                    )
+                        elif name == "fetch_doc" and isinstance(tool_result, dict):
+                            coverage_changed.extend(
+                                update_from_evidence(
+                                    coverage_items, tool_result.get("docid"),
+                                    tool_result.get("text", ""),
+                                )
+                            )
+                        if coverage_changed:
+                            reason_code = "evidence_matched"
                 tool_latency = time.time() - t1
 
                 tracer.emit(
@@ -310,15 +475,19 @@ def run_topic(qid, narrative, pyserini_token, nchc_client, model=None,
                     docids=_trace_docids(name, args, tool_result),
                     latency=tool_latency,
                     error=(tool_result.get("error") if isinstance(tool_result, dict) else None),
-                    # coverage_state/reason_code are placeholders until M2's
-                    # coverage checklist exists to actually populate them.
-                    # retry_count is a placeholder too: retriever.py/NCHCClient
+                    coverage_state=_coverage_snapshot(),
+                    reason_code=reason_code,
+                    # retry_count is a placeholder: retriever.py/NCHCClient
                     # retry internally and don't yet surface an attempt count
                     # to the caller - always None until that's threaded through.
-                    coverage_state=None,
-                    reason_code=None,
                     retry_count=None,
                 )
+                if coverage_changed:
+                    tracer.emit(
+                        "coverage_update", qid, round=round_num,
+                        items_changed=coverage_changed, reason_code=reason_code,
+                        coverage_state=_coverage_snapshot(),
+                    )
 
                 messages.append(
                     {
@@ -329,16 +498,30 @@ def run_topic(qid, narrative, pyserini_token, nchc_client, model=None,
                 )
 
             if finished:
-                # "coverage_complete" is a proxy for "the agent decided to
-                # finish" until M2 can check real per-aspect coverage - not
-                # yet a guarantee every narrative aspect was actually answered.
+                # With the gate above, reaching here now means every vital
+                # item is either answered or was explicitly marked blocked -
+                # a real guarantee, not just "the model decided to finish".
                 stop_reason = "coverage_complete" if collected_sentences else "no_tool_call"
                 break
         else:
-            stop_reason = "budget_exhausted_with_gaps"
+            # Found live: the agent can fully answer every vital item (0
+            # evidence_found, 0 unsearched) and still run out of rounds
+            # without ever calling finish_answer - it just kept writing
+            # instead of declaring itself done. That's a materially
+            # different outcome from genuine unanswered gaps, so it gets its
+            # own stop_reason rather than being lumped in as "...with_gaps".
+            if (
+                coverage_items
+                and not vital_items_needing_write(coverage_items)
+                and not vital_items_unsearched(coverage_items)
+            ):
+                stop_reason = "budget_exhausted_all_covered"
+            else:
+                stop_reason = "budget_exhausted_with_gaps"
     except KeyboardInterrupt:
         tracer.emit("run_end", qid, round=round_num, stop_reason="cancelled",
-                    sentences_written=len(collected_sentences))
+                    sentences_written=len(collected_sentences),
+                    coverage_state=_coverage_snapshot())
         raise
     except Exception as e:
         # Anything unexpected (a malformed API response, a bug) still gets a
@@ -348,12 +531,15 @@ def run_topic(qid, narrative, pyserini_token, nchc_client, model=None,
         # Printed (not just traced) so it stays visible in the run's own log.
         print(f"  topic {qid}: unexpected error, stopping this topic: {e}")
         tracer.emit("run_end", qid, round=round_num, stop_reason="model_error",
-                    error=str(e), sentences_written=len(collected_sentences))
+                    error=str(e), sentences_written=len(collected_sentences),
+                    coverage_state=_coverage_snapshot())
         return None
 
     tracer.emit(
         "run_end", qid, round=round_num, stop_reason=stop_reason,
         error=stop_error, sentences_written=len(collected_sentences),
+        coverage_state=_coverage_snapshot(),
+        coverage_items=([i.to_dict() for i in coverage_items] if coverage_items else None),
     )
 
     if not collected_sentences:
@@ -390,7 +576,9 @@ def _paths_for_run_id(run_id):
 
 def main(topic_ids=None, pause_seconds=8, resume=False, candidate_k=20,
          max_tool_rounds=MAX_TOOL_ROUNDS, default_search_hits=20,
-         run_id=None, run_desc=None, output_path=None, trace_path=None):
+         run_id=None, run_desc=None, output_path=None, trace_path=None,
+         enable_coverage_gate=True, nuggets_path=CHECKLIST_PATH, model=None,
+         seed=None, packet_dir=None):
     run_id = run_id or RAG_RUN_ID
     run_desc = run_desc or RAG_RUN_DESC
     default_output_path, default_trace_path = _paths_for_run_id(run_id)
@@ -426,9 +614,12 @@ def main(topic_ids=None, pause_seconds=8, resume=False, candidate_k=20,
                 print(f"Running topic {qid}...")
                 record = run_topic(
                     qid, all_topics[qid], pyserini_token, nchc_client,
+                    model=model, seed=seed, packet_dir=packet_dir,
                     candidate_k=candidate_k, max_tool_rounds=max_tool_rounds,
                     default_search_hits=default_search_hits,
                     run_id=run_id, run_desc=run_desc, tracer=tracer,
+                    enable_coverage_gate=enable_coverage_gate,
+                    nuggets_path=nuggets_path,
                 )
                 if record is None:
                     print(f"  topic {qid}: no grounded sentences produced, skipping")

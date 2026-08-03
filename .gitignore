@@ -9,6 +9,7 @@
 __pycache__/
 *.py[cod]
 cache/
+.cache/
 external/
 
 # Local agent/tool state
@@ -32,5 +33,6 @@ runs/decks/
 /src/test_new_key_model.py
 /src/trace_*.py
 /runs/rag/*.log
+/runs/retrieval/*.log
 /runs/rag/*_log.txt
 /runs/rag/trace_*.txt

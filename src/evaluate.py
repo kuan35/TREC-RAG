@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from config import QRELS_DIR, QRELS_FILES
 
-MEASURES = {"ndcg_cut_10", "ndcg_cut_20", "ndcg_cut_100", "recall_100"}
+MEASURES = {"ndcg_cut_10", "ndcg_cut_20", "ndcg_cut_100", "recall_100", "recall_1000"}
 
 
 def load_qrels(path):
@@ -53,15 +53,20 @@ def evaluate_one(qrels_path, run):
 
 def main():
     if len(sys.argv) < 2:
-        print("usage: python src/evaluate.py <run_file>")
+        print("usage: python src/evaluate.py <run_file> [qrels_file ...]")
+        print("  with no qrels args: evaluates against the 3 config.QRELS_FILES")
         sys.exit(1)
 
     run = load_run(sys.argv[1])
 
-    for filename in QRELS_FILES:
-        path = os.path.join(QRELS_DIR, filename)
+    if len(sys.argv) > 2:
+        qrels_paths = sys.argv[2:]
+    else:
+        qrels_paths = [os.path.join(QRELS_DIR, f) for f in QRELS_FILES]
+
+    for path in qrels_paths:
         scores = evaluate_one(path, run)
-        print(f"\n{filename}")
+        print(f"\n{os.path.basename(path)}")
         for measure in sorted(MEASURES):
             print(f"  {measure}: {scores[measure]:.4f}")
 

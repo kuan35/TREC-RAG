@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import RAG_OUTPUT_PATH
 from src.common import load_nchc_key, load_token
 from src.rag_tools import NCHCClient
+from src.passages import select_passages
 from src.retriever import fetch_doc, RetrieverError
 
 VERIFY_MODEL = "gpt-oss-120b"
@@ -68,7 +69,7 @@ VERIFY_TOOL = {
 
 VERIFY_SYSTEM_PROMPT = (
     "You are a strict fact-checker. You will be given one claim sentence and "
-    "the full text of a document that was cited as its source. Judge only "
+    "the most relevant excerpts of a document cited as its source. Judge only "
     "whether the document's content actually supports the claim as written "
     "- not whether the claim is true in general, and not using any outside "
     "knowledge. Pay attention to whether the claim ignores context the "
@@ -77,10 +78,39 @@ VERIFY_SYSTEM_PROMPT = (
 )
 
 
+def _judge_excerpt(sentence_text, doc_text, budget_chars=6000):
+    """Build the judge's view of the document: the passages most relevant to
+    THE CLAIM SENTENCE, not the document head.
+
+    Why: measured on a real run, 84% of cited documents exceed the judge's
+    6,000-char window (median 17k chars), and the agent cites documents
+    because of passages found DEEP in them (via the same passage selector) -
+    so a head-truncated judge systematically misses the supporting evidence
+    and under-counts support. Selecting passages against the sentence aligns
+    the judge's window with where the evidence actually is. Falls back to
+    the document head when selection yields nothing (short/degenerate docs).
+    """
+    passages = select_passages(doc_text, sentence_text, max_passages=3)
+    if not passages:
+        return doc_text[:budget_chars]
+    parts = []
+    used = 0
+    for p in passages:
+        text = p["text"]
+        if used + len(text) > budget_chars:
+            text = text[: budget_chars - used]
+        parts.append(f"[excerpt @ char {p['offset']}]\n{text}")
+        used += len(text)
+        if used >= budget_chars:
+            break
+    return "\n\n".join(parts)
+
+
 def verify_one(sentence_text, docid, doc_text, nchc_client):
     user_prompt = (
         f"Claim:\n{sentence_text}\n\n"
-        f"Cited document ({docid}):\n{doc_text[:6000]}"
+        f"Cited document ({docid}), most relevant excerpts:\n"
+        f"{_judge_excerpt(sentence_text, doc_text)}"
     )
     messages = [
         {"role": "system", "content": VERIFY_SYSTEM_PROMPT},

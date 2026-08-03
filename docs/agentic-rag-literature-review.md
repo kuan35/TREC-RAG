@@ -31,6 +31,37 @@ For the Retrieval task, query changes can increase the number of unjudged docume
 qrels-based scores harder to interpret. For the RAG task, broader retrieval is permissible, but the
 extra evidence still has to improve answer quality enough to justify its noise and cost.
 
+## Passage/chunk selection (evidence presentation)
+
+The baseline previously showed the agent a fixed first-300-character prefix of each document
+(`src/rag_tools.py`, `src/rag_baseline.py`) regardless of where the relevant content actually sits.
+`src/passages.py` (added for docs/ROADMAP.md M1) replaces this with query-scored chunk selection:
+
+- Fixed-size chunking with overlap (this repo: ~512 words, ~64-word overlap) is the standard baseline
+  chunking strategy in practice (see e.g. [Chunking Strategies to Improve LLM RAG Pipeline
+  Performance](https://weaviate.io/blog/chunking-strategies-for-rag) and [A Guide to Chunking
+  Strategies for RAG](https://zilliz.com/learn/guide-to-chunking-strategies-for-rag)); more advanced
+  semantic/query-adaptive chunking (e.g. [Query-Adaptive Semantic Chunking for
+  RAG](https://arxiv.org/pdf/2605.22834)) is a plausible later upgrade, not needed for a first
+  increment.
+- Chunks are scored against the query with BM25 ([Robertson & Zaragoza, "The Probabilistic Relevance
+  Framework: BM25 and Beyond"](https://www.nowpublishers.com/article/Details/INR-019)) — deliberately
+  lexical, not neural, to match this increment's scope; IDF is computed within a single document's own
+  chunks (choosing among one document's chunks is a different problem from corpus-level retrieval, so
+  corpus-wide statistics aren't the right IDF source here).
+- Selected passages are ordered highest-scoring first when assembled into a snippet, not left in
+  document order, because of the "lost in the middle" effect: LLMs attend less to content in the
+  middle of a long context than to content at the start or end ([Liu et al., "Lost in the Middle: How
+  Language Models Use Long Contexts"](https://arxiv.org/abs/2307.03172)). A related, more general
+  finding is [Dynamic Context Selection for RAG: Mitigating Distractors and Positional
+  Bias](https://arxiv.org/pdf/2512.14313), which is a plausible future upgrade over simply
+  sorting-by-score if positional effects turn out to matter more once passage selection is evaluated
+  end-to-end.
+- Hybrid lexical+embedding scoring is commonly recommended as a stronger baseline once an embedding
+  model is available (see the BM25/dense comparison literature already cited under BM25's dense/hybrid
+  retrieval discussions), but that overlaps with docs/ROADMAP.md M5 (dense/hybrid retrieval) and is out
+  of scope for this lexical-only increment.
+
 ## Retrieval and stopping control
 
 - [Self-RAG](https://arxiv.org/abs/2310.11511) uses explicit reflection signals to decide when to

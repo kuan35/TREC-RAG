@@ -112,6 +112,23 @@ this session (not merely copied from README.md).
   | qwen3.5-9b-v2 | 0.6205 | 0.6286 | 0.6508 | 0.0912 |
   | ministral-3-14b-instruct-2512-v2 | 0.6840 | 0.6720 | 0.6696 | 0.0935 |
 
+- **M5 deep-pool + neural-rerank + hole-filled evaluation (2026-07-23)** —
+  full detail in ROADMAP.md M5; headline: RRF fusion of BM25 with bge-m3
+  dense-cosine reranking of the top-500 pool (`runs/retrieval/
+  exp-rrf-bm25-dense.tsv`) beats the BM25 top-100 baseline on **all three
+  qrels tracks even under the original (displacement-penalizing) qrels**
+  (nDCG@10 mean 0.6328 → 0.6893) and, after LLM hole-filling of 829 unjudged
+  pooled docs (96.9% of which judged relevant — the definitive confirmation
+  that the team's earlier "deeper+rerank looked worse" was the unjudged-holes
+  artifact), also wins Recall@100 on all three extended tracks. Extended
+  qrels are kept strictly separate (`data/qrels/
+  rag25-nchc-gptoss120b-additions.qrels` + merged variants under
+  `runs/retrieval/extended_qrels/`), dual-track reported, never mixed; judge
+  model (`gpt-oss-120b`) differs from all three official judges — disclosed.
+  A variable-per-narrative-k cutoff (calibrated cross-encoder score ≥ 0.1,
+  per-topic k 35-97, no padding) satisfies the official submission rule and
+  is dev-calibrated, pending the freeze-time test-topic run.
+
 ### Agentic RAG
 
 - `runs/rag/rag-agentic-v1.jsonl`: 22 topics, 171 answer sentences, 105 distinct
@@ -125,6 +142,85 @@ this session (not merely copied from README.md).
   **These are model judgments from a separate LLM-based verifier, not human gold
   labels**, and the judge only reads the first 6,000 characters of each cited
   document.
+- **`runs/rag/rag-agentic-v2-m2gate.jsonl`/`.trace.jsonl` (new, 2026-07-21)**:
+  full 22-topic dev-set run with M2's coverage gate enabled
+  (`enable_coverage_gate=True`, the new default), generated and evaluated in
+  one background pipeline alongside M3's RAGDoll evaluation (see ROADMAP.md
+  M2/M3 for full detail). `validate_rag_output.py`: all checks passed.
+  Headline result — official sub-narrative coverage (every answer sentence
+  scored against the same official per-topic nugget checklists used in both
+  runs): **106/218 (48.6%) → 141/218 (64.7%)**, v1 vs. v2, as scored by the
+  original keyword-based `CoverageItem` matcher. `stop_reason` distribution
+  across the 22 v2 runs: `coverage_complete` ×5, `budget_exhausted_all_covered`
+  ×1, `budget_exhausted_with_gaps` ×16.
+  **This file is currently tracked in git alongside `rag-agentic-v1.jsonl`
+  — a decision made by this session, pending the user's confirmation it
+  should stay that way rather than move to a scratch/untracked location.**
+- **Coverage matcher rewritten from keyword to semantic-embedding matching
+  (2026-07-22)**: the original keyword scorer flagged 2 topics (37, 300) as
+  apparent regressions; investigation traced this to a structural limitation
+  (heavy vocabulary overlap between thematically-similar official
+  sub-narratives defeating any keyword-based score, however margin-checked),
+  not an actual quality drop. Fixed per literature (AutoNuggetizer/arXiv
+  2504.15068 recommends semantic over keyword nugget assignment) by rewriting
+  `src/coverage.py` to match via `fastembed`/`BAAI/bge-small-en-v1.5` sentence
+  embeddings, keyword scoring kept as an automatic fallback. **Re-scoring all
+  22 topics with the new matcher gives a more complex, honestly-reported
+  picture, not a clean "problem solved"**: v1 46.3%, v2 64.7% (same v2 number,
+  aggregate v1→v2 gap holds), but only 15/22 topics improved-or-held-steady
+  and 7/22 now show an apparent decline (vs. 20/22 and 2/22 under the old
+  scorer) — the new scorer is more sensitive in both directions, not just at
+  fixing the originally-diagnosed cases. Spot-checking two newly-flagged
+  topics (300, 273) confirmed genuine residual matcher misses on conceptually
+  adjacent official sub-narratives — a real, literature-backed improvement,
+  but not a full fix. See ROADMAP.md M2 for the complete before/after tables
+  and both spot-check writeups.
+- **M4 — Nemotron controller experiment (2026-07-22), verdict: not promoted**:
+  `runs/rag/rag-agentic-v3-nemotron.jsonl`/`.trace.jsonl`, full 22-topic run
+  with `NVIDIA-Nemotron-3-Super-120B-A12B` swapped in for `gpt-oss-120b` as
+  the sole controller+writer model, otherwise identical config to `v2`
+  (M1+M2 both on). `validate_rag_output.py`: all checks passed. Checked
+  against 4 criteria set *before* running: coverage improvement (64.7% →
+  64.2%, fair full-22-topic comparison — **not met**), fully-supported
+  citation rate (38% → 39%, **met**, no drop), failure rate (0/22 → 1/22
+  topics produced zero sentences — **not met**), median latency (2.77s →
+  4.75s, 1.71× — **met**, narrowly). **2 of 4 met → kept `gpt-oss-120b`.**
+  Notable nuance, not just a "worse model" result: on topics Nemotron didn't
+  fail outright, it reached full checklist coverage within budget far more
+  often (59.1% vs. 27.3% of topics) — a real completion-rate advantage
+  undermined by (a) one topic where it found all evidence then stopped
+  calling tools entirely (`stop_reason=no_tool_call`, a failure mode never
+  seen from `gpt-oss-120b`) and (b) inconsistent latency (multiple
+  60–200+ second gaps between tool calls, vs. zero such gaps anywhere in
+  `gpt-oss-120b`'s 416-tool-call run) most likely reflecting this specific
+  shared NCHC deployment having Nemotron less "warmed up" than the
+  constantly-used `gpt-oss-120b`, not necessarily an inherent model property.
+  See ROADMAP.md M4 for the full comparison table and both investigations.
+  **Update (2026-07-23)**: the `no_tool_call` failure mode has since been
+  observed from `gpt-oss-120b` itself (topic 213 in the v4 validation run,
+  identical signature: all evidence found, then total silence) — it is a
+  general shared-endpoint failure mode, not Nemotron-specific, which softens
+  criterion (3) of the verdict above. A one-shot empty-response retry now
+  guards every run (`run_topic()`), and demonstrably saved topic 273 in the
+  v5 run. The overall "keep `gpt-oss-120b`" verdict stands (coverage and
+  latency criteria unaffected).
+- **M2 test-topic rework (2026-07-23) — coverage gate no longer depends on
+  dev-only ground truth**: the gate's checklist now comes from LLM narrative
+  decomposition (`src/checklist.py` → `data/checklists/generated-dev.jsonl`,
+  `config.CHECKLIST_PATH`, the new default), which can be generated for ANY
+  topic — including the 119 official test topics, which have no official
+  nuggets. Official nuggets are evaluation-only now. Both test-topic-
+  compatible checklist sources were validated end-to-end at 22-topic scale
+  (`rag-agentic-v4-genchecklist` 51.8%, selected; `rag-agentic-v5-
+  nuggetchecklist` — RAGDoll `nuggetizer create` on the M5 fused pool —
+  51.4%), against v1's 46.3% (no gate) and v2's 64.7% (official-nugget gate,
+  impossible on test topics). **Key structural finding: much of v2's +18pp
+  was gate/scorer coupling** (gating on the very items being scored);
+  the honest test-topic expectation is ~+5pp over no gate. The gate
+  mechanism itself works under any checklist (v4 covered 82.7% of its own
+  checklist; 16/22 topics ended fully covered vs. v2's 6/22). An inactive
+  gate now prints a warning and emits a `coverage_gate_inactive` trace event
+  instead of silently no-opping. See ROADMAP.md M2 for the full writeup.
 
 ## Team-Reported Results (Not Yet in This Repo)
 
@@ -192,7 +288,10 @@ or fusion code exists in `src/` today.
   `model_error` / `cancelled`. `candidate_k`, `max_tool_rounds`,
   `default_search_hits`, and `run_id` (which also changes the output/trace
   file paths) are now real parameters on `run_topic()`/`main()`, defaulting
-  to today's values so nothing changes unless a caller opts in. Verified via
+  to today's values so nothing changes unless a caller opts in.
+  `run_topic()` already accepted `model`; `main()` gained the same parameter
+  2026-07-22 (for M4's controller comparison) so a full 22-topic run can swap
+  models without editing code. Verified via
   (1) a stubbed, zero-network smoke test exercising all 5 stop-reason paths,
   and (2) one real live-API run (topic 14, `gpt-oss-120b`/NCHC + real
   Pyserini calls, under a separate `run_id` so the tracked output was never
@@ -206,6 +305,91 @@ or fusion code exists in `src/` today.
   (need M2's coverage checklist to populate). The Retrieval-side
   `cache/raw/<qid>.json` collision (owned by `run_baseline.py`, a different,
   lower-priority pipeline) is still unaddressed.
+- **Passage selection (M1, added 2026-07-21, confirmed against a real
+  live-API run)**: `src/passages.py` chunks a document into ~512-word
+  overlapping chunks and scores them against the query with BM25, replacing
+  the old fixed-300-character prefix in `_snippet()`/`run_search_climbmix()`
+  (`src/rag_tools.py`, the path actually exercised every run) and
+  `initial_evidence_packet()` (`src/rag_baseline.py`, exercised only when a
+  Retrieval-task cache is present — not the case in this clone). Selected
+  passages are ordered highest-BM25-score first, not document order.
+  `search_climbmix` tool calls now emit a `passage_selection` trace event per
+  document (offset/score/reason). Verified via an offline synthetic-document
+  check, the stubbed smoke test, and one real live-API run (topic 14, run_id
+  `m1-live-smoke-topic14`) that surfaced real passage offsets well past
+  character 300 (e.g. 33908, 87134) and still passed
+  `validate_rag_output.py`. That same live run is also a real example of the
+  M2 failure mode: it gathered evidence across 6 search/fetch cycles, then
+  ran out of its round budget partway through writing
+  (`stop_reason=budget_exhausted_with_gaps`) without ever writing about a
+  topic (equipment/training) it had just fetched a document for — see
+  ROADMAP.md M1/M2. **Not done**: a larger-scale before/after
+  citation-verification regression comparison (deferred, see ROADMAP.md M1);
+  `fetch_doc`'s full-text return and the separate 4,000-character tool-result
+  truncation are unchanged (out of M1's scope, see Known Limitations below).
+- **Coverage checklist + retrieval-gap gate (M2, added 2026-07-21, confirmed
+  against a real live-API run)**: `src/coverage.py` builds a `CoverageItem`
+  checklist per topic directly from the official nugget file
+  (`data/nuggets/rag25-dev-nuggets.jsonl`, vendored from `trec-rag-data`) —
+  one item per official `mapped_sub_narrative`, `vital`/`okay` importance from
+  the nuggets themselves. Matching new evidence/sentences to an item is now
+  (2026-07-22) primarily **semantic**: `fastembed`/`BAAI/bge-small-en-v1.5`
+  sentence embeddings, cosine similarity with a minimum score and minimum
+  lead over the runner-up, replacing the original IDF-weighted lexical
+  scoring (kept as an automatic fallback if the embedding model fails to
+  load) — see the "Coverage matcher rewritten" entry under Verified Baselines
+  above and ROADMAP.md M2 for why and the full before/after analysis.
+  `run_topic()`
+  now: (1) removes `search_climbmix`/`fetch_doc` from the tool schema
+  entirely once too few rounds remain to both search and write up what's
+  already found (a hard API-level constraint, not a prompt suggestion), and
+  (2) **rejects `finish_answer`** while any vital item still has evidence
+  sitting unwritten, only allowing the run to end once every vital item is
+  answered or explicitly marked `blocked` (never searched successfully).
+  `enable_coverage_gate=True` is now the default (the one exception to
+  M0/M1's "defaults unchanged" pattern, since changing behavior is the
+  point) — `enable_coverage_gate=False` remains available for comparison.
+  **Live-API result (topic 14, same topic run with the gate off vs. on)**:
+  official sub-narrative coverage went from 5/9 to 9/9 (including
+  "Inclusion in sports" — the exact aspect dropped in the original
+  documented regression), at the cost of more sentences (8→11) and
+  references (3→5), using the same 20-round budget in both runs. A new
+  finding from this same run — full coverage reached at round 19 of 20, but
+  `finish_answer` never actually called before the budget ran out — led to
+  a new, more precise `stop_reason` (`budget_exhausted_all_covered`,
+  `src/trace.py`) distinguishing "ran out of time but nothing left unanswered"
+  from genuine unanswered gaps. **Not done**: the full 22-topic dev-set run
+  with the gate on (this round tested topic 14 only); a formal
+  `ControllerDecision`/`RETRIEVAL_GAP`/`COVERAGE_GAP` enum (the three states
+  actually needed were implemented directly rather than as a separate
+  abstraction — see ROADMAP.md M2).
+- **RAGDoll evaluation adapter (M3, single-topic smoke test, 2026-07-21)**:
+  [RAGDoll](https://github.com/castorini/RAGDoll) (pinned
+  `1f0671908ab6dc581a61648463e3566ba413b480`) cloned into an independent
+  environment outside this repo (`/tmp2/intern/kuan/RAGDoll`, its own
+  `.venv-ragdoll`). RAGDoll's judge commands shell out to an external `pi`
+  agent CLI ([earendil-works/pi](https://github.com/earendil-works/pi),
+  pinned `9e7582aa03e54f410fa9688197a3b64514e93400`, cloned to
+  `/tmp2/intern/kuan/pi`), defaulting to `openai-codex/gpt-5.5` — a separate
+  model path from our NCHC setup. Registered our NCHC `gpt-oss-120b` endpoint
+  as a custom OpenAI-compatible provider (`nchc/gpt-oss-120b`) via
+  `~/.pi/agent/models.json`-equivalent config, kept inside our own workspace
+  via `PI_CODING_AGENT_DIR=/tmp2/intern/kuan/.pi-agent` rather than the
+  default (outside our permitted path). `ragdoll doctor --probe`: confirmed
+  working end-to-end. `src/ragdoll_adapter.py` (new, in this repo) bridges a
+  real schema mismatch — RAGDoll's answer reader expects top-level
+  `qid`/`topic_id`/`query`/`topic`, not our schema's nested
+  `metadata.narrative_id`/`metadata.narrative` — by copying those fields up
+  without altering anything else, so the row still passes
+  `validate_rag_output.py` unchanged. Full pipeline run on topic 14 from the
+  tracked `runs/rag/rag-agentic-v1.jsonl`: `resolve-references` (real
+  Pyserini/ClimbMix API) → `support judge` (real NCHC-backed judge) →
+  `assemble` → `metrics` (`hard_precision`/`hard_recall` 0.833, weighted
+  precision/recall 0.917). Compared against this repo's own
+  `verify_citations.py` verdicts for the same topic: 5/7 sentences agree,
+  1/7 disagree, 1/7 RAGDoll judge output was unparseable. **Not done**:
+  `umbrela judge`/`nuggetizer assign`/`arena compare-all`; the 22-topic
+  rollout (deferred, to run jointly with M2's full dev-set pass).
 
 ## Known Limitations
 
@@ -219,23 +403,36 @@ or fusion code exists in `src/` today.
   Architecture's Tracing entry above), defaulting to today's fixed value.
 - The agent's initial evidence packet (`initial_evidence_packet` in
   `rag_baseline.py`) shows the first **20** cached BM25 candidates by default
-  (now a `candidate_k` parameter, not a hardcoded constant), each with only a
-  **300-character** snippet (`snippet_chars=300` default, also `_snippet`'s
-  `max_chars=300` in `rag_tools.py`) — still no sentence-aware or passage-aware
-  selection (that's M1).
+  (now a `candidate_k` parameter, not a hardcoded constant). Its snippets, and
+  every live `search_climbmix` call's snippets, are now BM25-scored passages
+  rather than a fixed 300-character prefix (M1, see Current Architecture
+  above) — the fixed-300-char fallback still applies only when no query is
+  given, or the document produced no chunks to score.
 - Any tool result returned to the model (search results or fetched document) is
   serialized and truncated to the first **4,000 characters** before being appended
   to the conversation (`rag_baseline.py`) — unchanged by M0.
 - `MAX_TOOL_ROUNDS = 20` (now a `max_tool_rounds` parameter, default unchanged) is
-  still a hard cap, not a validated stopping policy — M0 added a trace and a
-  `stop_reason` field (see Current Architecture above) that record *why* a run
-  stopped, but nothing yet acts on that information to stop earlier/smarter; there
-  is still no coverage checklist (that's M2). `stop_reason=coverage_complete` today
-  is only a proxy for "the agent called `finish_answer`," not a real guarantee
-  every narrative aspect was covered.
-- No dense/hybrid retrieval, no RAGDoll integration, no Tau integration, and no UI
-  exist in the tracked code. `docs/agentic-rag-literature-review.md` discusses these
-  as future directions only.
+  still a hard cap, not a validated stopping policy, but M2 (see Current
+  Architecture above) now acts on it: search/fetch are removed from the tool
+  schema once too few rounds remain, and `finish_answer` is rejected while
+  vital coverage items are unwritten. `stop_reason=coverage_complete` is
+  consequently now a real guarantee (every vital item answered or explicitly
+  blocked), not just a proxy for "the agent called `finish_answer`" like it
+  was after M0 alone. This has only been confirmed on one topic (14) with the
+  gate on, not the full 22-topic dev set.
+- `CoverageItem` matching (`src/coverage.py`), even after the 2026-07-22
+  semantic-embedding rewrite, still under-counts on topics whose official
+  sub-narratives are conceptually close to each other (confirmed on topics
+  300 and 273 — see ROADMAP.md M2's "Spot-checked two of the newly-flagged
+  decline topics"). This is a structural limitation of fast/local/non-LLM
+  matching, not a bug; RAGDoll's LLM-judged nuggetizer (M3) is more accurate
+  for topic-by-topic precision but too slow/costly to run in the live
+  generation loop.
+- No dense/hybrid retrieval, no Tau integration, and no UI exist in the
+  tracked code. `docs/agentic-rag-literature-review.md` discusses these as
+  future directions only. (RAGDoll evaluation *is* now integrated — M3, see
+  Current Architecture above — this bullet is about generation/retrieval
+  methods, not evaluation tooling.)
 - Controller/writer/coverage-judge/citation-judge are not separated; see Current
   Architecture above.
 
