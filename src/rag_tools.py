@@ -206,9 +206,9 @@ def run_fetch_doc(docid, token, evidence_log):
     return {"docid": docid, "text": text}
 
 
-def dispatch_tool_call(name, arguments, token, evidence_log):
+def dispatch_tool_call(name, arguments, token, evidence_log, default_search_hits=20):
     if name == "search_climbmix":
-        hits = int(arguments.get("hits", 20) or 20)
+        hits = int(arguments.get("hits", default_search_hits) or default_search_hits)
         return run_search_climbmix(arguments["query"], token, evidence_log, hits=hits)
     if name == "fetch_doc":
         return run_fetch_doc(arguments["docid"], token, evidence_log)

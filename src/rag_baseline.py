@@ -10,10 +10,12 @@ from config import (
     RAG_RUN_ID,
     RAG_OUTPUT_PATH,
     RAW_CACHE_DIR,
+    ROOT_DIR,
     TOPICS_PATH,
 )
 from src.common import load_nchc_key, load_token, load_topics
-from src.rag_tools import EvidenceLog, NCHCClient, TOOLS, dispatch_tool_call
+from src.rag_tools import EvidenceLog, NCHCClient, NCHCError, TOOLS, dispatch_tool_call
+from src.trace import NullTracer, TraceWriter
 
 TEAM_ID = "cfdalab"
 # Selected for the complete development run. Earlier model-selection pilots
@@ -185,12 +187,35 @@ def build_references_and_citations(raw_answer, evidence_log):
     return references, sentences, dropped
 
 
+def _trace_docids(name, args, tool_result):
+    # Only docid/rank/score, never full snippet/document text - the trace is
+    # for diagnosing agent behavior, not for duplicating retrieved content.
+    if name == "search_climbmix" and isinstance(tool_result, list):
+        return [
+            {"docid": r.get("docid"), "rank": r.get("rank"), "score": r.get("score")}
+            for r in tool_result
+            if isinstance(r, dict)
+        ]
+    if name == "fetch_doc" and isinstance(tool_result, dict) and tool_result.get("docid"):
+        return [{"docid": tool_result["docid"]}]
+    if name == "add_sentence" and isinstance(args, dict):
+        cited = args.get("cited_docids", [])
+        if isinstance(cited, list):
+            return [{"docid": d} for d in cited if isinstance(d, str)]
+    return []
+
+
 def run_topic(qid, narrative, pyserini_token, nchc_client, model=None,
-              temperature=0.0, reasoning_effort=None):
+              temperature=0.0, reasoning_effort=None, candidate_k=20,
+              max_tool_rounds=MAX_TOOL_ROUNDS, default_search_hits=20,
+              run_id=None, run_desc=None, tracer=None):
     model = model or MODEL
+    run_id = run_id or RAG_RUN_ID
+    run_desc = run_desc or RAG_RUN_DESC
+    tracer = tracer or NullTracer()
     evidence_log = EvidenceLog()
     candidates = load_cached_candidates(qid)
-    packet = initial_evidence_packet(candidates, evidence_log)
+    packet = initial_evidence_packet(candidates, evidence_log, max_docs=candidate_k)
 
     user_prompt = (
         f"Topic narrative:\n{narrative}\n\n"
@@ -204,63 +229,132 @@ def run_topic(qid, narrative, pyserini_token, nchc_client, model=None,
 
     collected_sentences = []
     finished = False
-    for round_num in range(MAX_TOOL_ROUNDS):
-        if round_num > 0:
-            time.sleep(2)  # be gentle on the shared NCHC rate limit, within a topic too
-        result = nchc_client.chat(
-            model=model, messages=messages, tools=ALL_TOOLS,
-            temperature=temperature, reasoning_effort=reasoning_effort,
-        )
-        message = result["choices"][0]["message"]
-        tool_calls = message.get("tool_calls")
+    stop_reason = None
+    stop_error = None
+    round_num = -1
+    try:
+        for round_num in range(max_tool_rounds):
+            if round_num > 0:
+                time.sleep(2)  # be gentle on the shared NCHC rate limit, within a topic too
 
-        if not tool_calls:
-            break
-
-        messages.append(message)
-
-        for tc in tool_calls:
-            name = tc["function"]["name"]
+            t0 = time.time()
             try:
-                args = json.loads(tc["function"]["arguments"] or "{}")
-            except json.JSONDecodeError:
-                args = {}
+                result = nchc_client.chat(
+                    model=model, messages=messages, tools=ALL_TOOLS,
+                    temperature=temperature, reasoning_effort=reasoning_effort,
+                )
+            except NCHCError as e:
+                # A single topic's model errors (after the client's own retries
+                # are exhausted) must not crash the whole batch - record why we
+                # stopped and let main() move on to the next topic.
+                stop_error = str(e)
+                tracer.emit(
+                    "model_error", qid, round=round_num, action="chat",
+                    error=stop_error, latency=time.time() - t0, retry_count=None,
+                )
+                stop_reason = "model_error"
+                break
+            latency = time.time() - t0
 
-            if name == "finish_answer":
-                finished = True
-                tool_result = {"status": "answer finalized"}
-            elif name == "add_sentence":
-                if isinstance(args, dict) and args.get("text"):
-                    collected_sentences.append(
-                        {
-                            "text": args.get("text"),
-                            "cited_docids": args.get("cited_docids", []),
-                        }
-                    )
-                    tool_result = {
-                        "status": "added",
-                        "sentence_index": len(collected_sentences) - 1,
-                    }
-                else:
-                    tool_result = {"status": "error", "message": "missing 'text'"}
-            else:
+            message = result["choices"][0]["message"]
+            tool_calls = message.get("tool_calls")
+
+            if not tool_calls:
+                tracer.emit(
+                    "model_response", qid, round=round_num, action="no_tool_call",
+                    latency=latency,
+                )
+                stop_reason = "no_tool_call"
+                break
+
+            messages.append(message)
+
+            for tc in tool_calls:
+                name = tc["function"]["name"]
                 try:
-                    tool_result = dispatch_tool_call(
-                        name, args, pyserini_token, evidence_log
-                    )
-                except Exception as e:
-                    tool_result = {"error": str(e)}
+                    args = json.loads(tc["function"]["arguments"] or "{}")
+                except json.JSONDecodeError:
+                    args = {}
 
-            messages.append(
-                {
-                    "role": "tool",
-                    "tool_call_id": tc["id"],
-                    "content": json.dumps(tool_result, ensure_ascii=False)[:4000],
-                }
-            )
+                t1 = time.time()
+                if name == "finish_answer":
+                    finished = True
+                    tool_result = {"status": "answer finalized"}
+                elif name == "add_sentence":
+                    if isinstance(args, dict) and args.get("text"):
+                        collected_sentences.append(
+                            {
+                                "text": args.get("text"),
+                                "cited_docids": args.get("cited_docids", []),
+                            }
+                        )
+                        tool_result = {
+                            "status": "added",
+                            "sentence_index": len(collected_sentences) - 1,
+                        }
+                    else:
+                        tool_result = {"status": "error", "message": "missing 'text'"}
+                else:
+                    try:
+                        tool_result = dispatch_tool_call(
+                            name, args, pyserini_token, evidence_log,
+                            default_search_hits=default_search_hits,
+                        )
+                    except Exception as e:
+                        tool_result = {"error": str(e)}
+                tool_latency = time.time() - t1
 
-        if finished:
-            break
+                tracer.emit(
+                    "tool_call", qid, round=round_num, action=name,
+                    query=args.get("query") if isinstance(args, dict) else None,
+                    docids=_trace_docids(name, args, tool_result),
+                    latency=tool_latency,
+                    error=(tool_result.get("error") if isinstance(tool_result, dict) else None),
+                    # coverage_state/reason_code are placeholders until M2's
+                    # coverage checklist exists to actually populate them.
+                    # retry_count is a placeholder too: retriever.py/NCHCClient
+                    # retry internally and don't yet surface an attempt count
+                    # to the caller - always None until that's threaded through.
+                    coverage_state=None,
+                    reason_code=None,
+                    retry_count=None,
+                )
+
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": tc["id"],
+                        "content": json.dumps(tool_result, ensure_ascii=False)[:4000],
+                    }
+                )
+
+            if finished:
+                # "coverage_complete" is a proxy for "the agent decided to
+                # finish" until M2 can check real per-aspect coverage - not
+                # yet a guarantee every narrative aspect was actually answered.
+                stop_reason = "coverage_complete" if collected_sentences else "no_tool_call"
+                break
+        else:
+            stop_reason = "budget_exhausted_with_gaps"
+    except KeyboardInterrupt:
+        tracer.emit("run_end", qid, round=round_num, stop_reason="cancelled",
+                    sentences_written=len(collected_sentences))
+        raise
+    except Exception as e:
+        # Anything unexpected (a malformed API response, a bug) still gets a
+        # terminal trace event and doesn't crash the rest of the batch - the
+        # same "one stubborn topic shouldn't kill the whole run" principle
+        # already used for the shared-API retry logic elsewhere in this repo.
+        # Printed (not just traced) so it stays visible in the run's own log.
+        print(f"  topic {qid}: unexpected error, stopping this topic: {e}")
+        tracer.emit("run_end", qid, round=round_num, stop_reason="model_error",
+                    error=str(e), sentences_written=len(collected_sentences))
+        return None
+
+    tracer.emit(
+        "run_end", qid, round=round_num, stop_reason=stop_reason,
+        error=stop_error, sentences_written=len(collected_sentences),
+    )
 
     if not collected_sentences:
         return None
@@ -277,15 +371,32 @@ def run_topic(qid, narrative, pyserini_token, nchc_client, model=None,
             "team_id": TEAM_ID,
             "narrative_id": qid,
             "narrative": narrative,
-            "run_id": RAG_RUN_ID,
-            "run_desc": RAG_RUN_DESC,
+            "run_id": run_id,
+            "run_desc": run_desc,
         },
         "references": references,
         "answer": sentences,
     }
 
 
-def main(topic_ids=None, pause_seconds=8, resume=False):
+def _paths_for_run_id(run_id):
+    # Mirrors config.RAG_OUTPUT_PATH's construction exactly for the default
+    # run_id, so passing no run_id at all reproduces today's exact path -
+    # behavior-preserving unless a caller explicitly asks for a different one.
+    output_path = os.path.join(ROOT_DIR, "runs", "rag", f"{run_id}.jsonl")
+    trace_path = os.path.join(ROOT_DIR, "runs", "rag", f"{run_id}.trace.jsonl")
+    return output_path, trace_path
+
+
+def main(topic_ids=None, pause_seconds=8, resume=False, candidate_k=20,
+         max_tool_rounds=MAX_TOOL_ROUNDS, default_search_hits=20,
+         run_id=None, run_desc=None, output_path=None, trace_path=None):
+    run_id = run_id or RAG_RUN_ID
+    run_desc = run_desc or RAG_RUN_DESC
+    default_output_path, default_trace_path = _paths_for_run_id(run_id)
+    output_path = output_path or default_output_path
+    trace_path = trace_path or default_trace_path
+
     pyserini_token = load_token()
     nchc_key = load_nchc_key()
     nchc_client = NCHCClient(api_key=nchc_key)
@@ -294,36 +405,47 @@ def main(topic_ids=None, pause_seconds=8, resume=False):
     if topic_ids is None:
         topic_ids = list(all_topics.keys())
 
-    if resume and os.path.exists(RAG_OUTPUT_PATH):
-        with open(RAG_OUTPUT_PATH, encoding="utf-8") as f:
+    if resume and os.path.exists(output_path):
+        with open(output_path, encoding="utf-8") as f:
             already_done = {json.loads(line)["metadata"]["narrative_id"] for line in f if line.strip()}
         topic_ids = [q for q in topic_ids if q not in already_done]
         print(f"Resuming: {len(already_done)} topic(s) already done, {len(topic_ids)} remaining")
 
-    os.makedirs(os.path.dirname(RAG_OUTPUT_PATH), exist_ok=True)
+    os.makedirs(os.path.dirname(output_path), exist_ok=True)
+    tracer = TraceWriter(trace_path, run_id, mode="a" if resume else "w")
+
     # write incrementally (not all at the end) so a mid-run failure - e.g. a
     # shared-API rate limit - does not lose topics already completed.
     written = 0
-    with open(RAG_OUTPUT_PATH, "a" if resume else "w", encoding="utf-8") as f:
-        for qid in topic_ids:
-            if qid not in all_topics:
-                print(f"topic {qid} not found in dev topics, skipping")
-                continue
-            print(f"Running topic {qid}...")
-            record = run_topic(qid, all_topics[qid], pyserini_token, nchc_client)
-            if record is None:
-                print(f"  topic {qid}: no grounded sentences produced, skipping")
-                continue
-            f.write(json.dumps(record, ensure_ascii=False) + "\n")
-            f.flush()
-            written += 1
-            print(
-                f"  topic {qid}: {len(record['answer'])} sentences, "
-                f"{len(record['references'])} references"
-            )
-            time.sleep(pause_seconds)  # be gentle on the shared NCHC rate limit
+    try:
+        with open(output_path, "a" if resume else "w", encoding="utf-8") as f:
+            for qid in topic_ids:
+                if qid not in all_topics:
+                    print(f"topic {qid} not found in dev topics, skipping")
+                    continue
+                print(f"Running topic {qid}...")
+                record = run_topic(
+                    qid, all_topics[qid], pyserini_token, nchc_client,
+                    candidate_k=candidate_k, max_tool_rounds=max_tool_rounds,
+                    default_search_hits=default_search_hits,
+                    run_id=run_id, run_desc=run_desc, tracer=tracer,
+                )
+                if record is None:
+                    print(f"  topic {qid}: no grounded sentences produced, skipping")
+                    continue
+                f.write(json.dumps(record, ensure_ascii=False) + "\n")
+                f.flush()
+                written += 1
+                print(
+                    f"  topic {qid}: {len(record['answer'])} sentences, "
+                    f"{len(record['references'])} references"
+                )
+                time.sleep(pause_seconds)  # be gentle on the shared NCHC rate limit
+    finally:
+        tracer.close()
 
-    print(f"Wrote {written} RAG records to {RAG_OUTPUT_PATH}")
+    print(f"Wrote {written} RAG records to {output_path}")
+    print(f"Trace written to {trace_path}")
 
 
 if __name__ == "__main__":
