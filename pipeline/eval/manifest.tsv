@@ -1,0 +1,16 @@
+# 統一口徑重評清單
+# 欄位: label <TAB> owner <TAB> 相對 team-copies 的答案檔路徑 <TAB> 說明
+# 順序 = 執行優先序（前面的先跑，中途停掉也拿得到最關鍵的結論）
+# 已由 kuan 用同一套 harness + 同一判官評過的 run 不列在這裡，見 eval/README.md
+#
+# label	owner	path	note
+wei-B2	wei	wei/trec-rag-2026-agentic/runs/trec-rag-2026/agentic-rag/iterative-agentic-breadth-dev22-20260729T115640Z/rag_output_trec_rag_2026.jsonl	完整度優先15-25字+自評補洞 → 決定 G4
+wei-B3	wei	wei/trec-rag-2026-agentic/runs/trec-rag-2026/agentic-rag/iterative-agentic-breadth-dev22-20260730T090622Z/rag_output_trec_rag_2026.jsonl	列舉式25-40字 → 決定 G5
+wei-B1	wei	wei/trec-rag-2026-agentic/runs/trec-rag-2026/agentic-rag/iterative-agentic-breadth-dev22-20260729T035553Z/rag_output_trec_rag_2026.jsonl	一句一事實短句 → B1→B2→B3 的基準
+yizhen-A1	yizhen	yizhen-merged-v1/merged-agentic-rag-v1/results/agentic_full22/answers/A1.jsonl	weighted fusion 證據 → 傳導效應對照
+yizhen-A3	yizhen	yizhen-merged-v1/merged-agentic-rag-v1/results/agentic_full22/answers/A3.jsonl	CrossEncoder 證據 → 傳導效應對照
+yizhen-A4	yizhen	yizhen-merged-v1/merged-agentic-rag-v1/results/agentic_full22/answers/A4.jsonl	SPLADE 證據 → 傳導效應對照
+wei-A	wei	wei/trec-rag-2026-agentic/runs/trec-rag-2026/agentic-rag/iterative-agentic-official-dev22-20260728T153813Z/rag_output_trec_rag_2026.jsonl	per-aspect 生成起點
+annie-baseline	annie	annie/peiju/runs/trec-rag-2026/agentic-rag/iterative-agentic-w025-dev22-fix-20260724T043609Z/rag_output_trec_rag_2026.jsonl	共用 baseline；annie 線首次取得涵蓋數字
+annie-ircot	annie	annie/peiju/runs/trec-rag-2026/agentic-rag/ircot-agentic-w025-dev22-20260728T085755Z/rag_output_trec_rag_2026.jsonl	IRCoT 變體
+wei-RouteB	wei	wei/trec-rag-2026-agentic/runs/trec-rag-2026/agentic-rag/freeform-agent-dev22-20260730T071120Z/rag_output_trec_rag_2026.jsonl	自由 tool-calling agent 對照組

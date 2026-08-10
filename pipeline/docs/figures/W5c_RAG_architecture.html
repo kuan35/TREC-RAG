@@ -1,0 +1,314 @@
+<title>W5c-pilot — RAG 任務提交版架構</title>
+
+<style>
+  :root {
+    --ink:#12251F; --ink-soft:#48605A; --ink-faint:#849A93;
+    --ground:#F5F8F6; --panel:#FFFFFF; --rule:#D5E0DB;
+    --signal:#1D6B52; --mark:#A8631C; --dim:#A7B8B2; --stage-bg:#EAF1ED;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", "Noto Sans TC", "PingFang TC", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink:#E3EDE8; --ink-soft:#A3B7B0; --ink-faint:#6E8880;
+      --ground:#0A1512; --panel:#12211D; --rule:#233A33;
+      --signal:#4FBF95; --mark:#DFA043; --dim:#456159; --stage-bg:#0F1D19; }
+  }
+  :root[data-theme="dark"] { --ink:#E3EDE8; --ink-soft:#A3B7B0; --ink-faint:#6E8880;
+    --ground:#0A1512; --panel:#12211D; --rule:#233A33;
+    --signal:#4FBF95; --mark:#DFA043; --dim:#456159; --stage-bg:#0F1D19; }
+  :root[data-theme="light"] { --ink:#12251F; --ink-soft:#48605A; --ink-faint:#849A93;
+    --ground:#F5F8F6; --panel:#FFFFFF; --rule:#D5E0DB;
+    --signal:#1D6B52; --mark:#A8631C; --dim:#A7B8B2; --stage-bg:#EAF1ED; }
+
+  body { background: var(--ground); color: var(--ink); font-family: var(--sans); line-height: 1.65; -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 66rem; margin: 0 auto; padding: 3rem 1.5rem 5rem; display: flex; flex-direction: column; gap: 3rem; }
+
+  .eyebrow { font-family: var(--mono); font-size: .72rem; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-faint); }
+  h1 { font-size: clamp(1.9rem, 4.5vw, 2.75rem); font-weight: 640; letter-spacing: -.022em; line-height: 1.12; text-wrap: balance; margin: .35rem 0 0; }
+  h2 { font-size: 1.28rem; font-weight: 620; letter-spacing: -.012em; text-wrap: balance; margin: 0; }
+  .lede { color: var(--ink-soft); max-width: 60ch; margin: .9rem 0 0; }
+  section { display: flex; flex-direction: column; gap: 1.1rem; }
+  section > p { margin: 0; max-width: 66ch; color: var(--ink-soft); }
+  section > p strong { color: var(--ink); font-weight: 620; }
+  .head { border-bottom: 1px solid var(--rule); padding-bottom: 1.6rem; }
+
+  .deliver { background: var(--panel); border: 1px solid var(--rule); border-radius: 3px; padding: 1.25rem 1.4rem; display: flex; flex-direction: column; gap: .7rem; }
+  .deliver .path { font-family: var(--mono); font-size: .84rem; color: var(--signal); overflow-x: auto; white-space: nowrap; padding-bottom: .2rem; }
+  .facts { display: flex; flex-wrap: wrap; gap: .35rem 1.6rem; font-family: var(--mono); font-size: .78rem; color: var(--ink-faint); }
+
+  .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.2rem, 1fr)); gap: 1px; background: var(--rule); border: 1px solid var(--rule); border-radius: 3px; overflow: hidden; }
+  .metric { background: var(--panel); padding: .85rem .9rem; display: flex; flex-direction: column; gap: .18rem; }
+  .metric dt { font-family: var(--mono); font-size: .68rem; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-faint); }
+  .metric dd { margin: 0; font-family: var(--mono); font-size: 1.18rem; font-variant-numeric: tabular-nums; }
+  .metric.lead dd { color: var(--signal); }
+  .metric.warn dd { color: var(--mark); }
+
+  figure { margin: 0; display: flex; flex-direction: column; gap: .8rem; }
+  .scroll { overflow-x: auto; }
+  svg { display: block; max-width: 100%; height: auto; color: var(--ink); }
+  figcaption { font-size: .84rem; color: var(--ink-faint); max-width: 64ch; }
+
+  table { border-collapse: collapse; width: 100%; font-size: .87rem; }
+  .scroll table { min-width: 34rem; }
+  th, td { text-align: left; padding: .5rem .8rem; border-bottom: 1px solid var(--rule); }
+  th { font-family: var(--mono); font-size: .7rem; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-faint); font-weight: 500; }
+  td.n { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  td.k { font-family: var(--mono); font-size: .82rem; color: var(--ink-soft); }
+  td.st { font-family: var(--mono); font-size: .74rem; letter-spacing: .06em; color: var(--ink-faint); }
+  tr.hi td { color: var(--signal); font-weight: 600; }
+  tr.bad td { color: var(--mark); }
+
+  .note { border-left: 2px solid var(--mark); padding: .1rem 0 .1rem 1rem; color: var(--ink-soft); max-width: 64ch; }
+  .note strong { color: var(--ink); }
+
+  ul.paths { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: .55rem; }
+  ul.paths li { display: flex; flex-direction: column; gap: .1rem; }
+  ul.paths code { font-family: var(--mono); font-size: .8rem; color: var(--signal); overflow-x: auto; white-space: nowrap; }
+  ul.paths span { font-size: .8rem; color: var(--ink-faint); }
+</style>
+
+<div class="wrap">
+
+  <header class="head">
+    <div class="eyebrow">TREC RAG 2026 · RAG 任務</div>
+    <h1>W5c-pilot — RAG 提交版架構</h1>
+    <p class="lede">1321 個引用裡只有 <strong>1 個</strong>被判定完全不支持。2026 的官方 RAG 評分有<strong>三個成分</strong> —— 系統兩兩對打、nugget rubric 評分，以及<strong>加權引用精確率與召回率</strong>。第三項今年直接計分（2025 只是分開報告），所以引用品質不再只是「附帶好看」。</p>
+  </header>
+
+  <section>
+    <h2>dev22 跑出來的東西</h2>
+    <div class="deliver">
+      <div class="path">/tmp2/intern/wei/team-copies/integrated-pipeline/runs/ladder/W5c-pilot/rag_output_trec_rag_2026.jsonl</div>
+      <div class="facts"><span>dev 22 / 22 題</span><span>每題中位 58 句</span><span>每題中位 1001 詞</span><span>validation ok</span></div>
+    </div>
+    <dl class="metrics">
+      <div class="metric lead"><dt>FS 完全支持</dt><dd>97.0%</dd></div>
+      <div class="metric lead"><dt>NS 不支持</dt><dd>0.1%</dd></div>
+      <div class="metric"><dt>V_strict</dt><dd>0.4656</dd></div>
+      <div class="metric"><dt>A</dt><dd>0.5298</dd></div>
+      <div class="metric"><dt>vital</dt><dd>0.5500</dd></div>
+    </dl>
+    <p class="note"><strong>這是 dev22 的結果，不是繳交檔。</strong>正式要交的是官方 119 題（<code style="font-family:var(--mono)">trec_rag_2026_queries.tsv</code>），而那批沒有 qrels 與 nuggets —— 只能跑一次、不能調，所以配置必須先在 dev22 定案。下面的數字是用來選配置的，不是繳交成績。</p>
+    <p>判官 <code style="font-family:var(--mono)">nchc:gpt-oss-120b</code>、dev 22 題全數完成。引用 <strong>FS 1281 / PS 39 / NS 1</strong> 筆。逐題 V_strict 中位 0.459，範圍 0.258–0.767。<strong>沒有任何一題超過 1024 詞上限。</strong></p>
+  </section>
+
+  <section>
+    <h2>資料怎麼流</h2>
+    <figure>
+      <div class="scroll">
+        <svg viewBox="0 0 960 1230" role="img" aria-label="W5c-pilot 的 RAG 管線：敘述原文查 BM25 取回 1000 篇候選池，先讀 12 篇；由 Sol 判斷證據夠不夠，不夠就產生最多 3 條後續查詢，經規則檢查後以權重 0.25 加權 RRF 併回排序，再讀 10 篇新文件；最多 6 輪或讀滿 60 篇為止；接著 Sol 一次看完所有讀過的文件寫出約 58 句、每句一個引用的答案；最後 Sol 逐句驗證引用並改寫不成立的句子。" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
+            <marker id="as" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--signal)"/></marker>
+            <marker id="am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--mark)"/></marker>
+          </defs>
+
+          <!-- INPUT -->
+          <rect x="385" y="24" width="190" height="42" rx="2" fill="var(--panel)" stroke="currentColor" stroke-width="1.3"/>
+          <text x="480" y="50" text-anchor="middle" font-size="12.5" fill="currentColor">narrative（原始敘述）</text>
+          <line x1="480" y1="66" x2="480" y2="112" stroke="currentColor" stroke-width="1.3" marker-end="url(#a)"/>
+          <text x="490" y="92" font-size="10.5" fill="var(--ink-faint)">原文照送，不改寫</text>
+
+          <!-- STAGE 1 -->
+          <rect x="20" y="86" width="920" height="172" rx="3" fill="var(--stage-bg)" stroke="var(--rule)"/>
+          <text x="34" y="108" font-size="10.5" font-family="ui-monospace, monospace" letter-spacing="1.6" fill="var(--ink-faint)">STAGE 1</text>
+          <text x="98" y="108" font-size="12" font-weight="600" fill="currentColor">建池與初讀</text>
+
+          <rect x="250" y="112" width="460" height="46" rx="2" fill="var(--panel)" stroke="var(--rule)"/>
+          <text x="266" y="131" font-size="12" fill="currentColor">錨點 BM25 · 深度 1000</text>
+          <text x="266" y="148" font-size="10.5" fill="var(--ink-faint)">敘述原文直接查 climbmix-400b，這是候選池的全部</text>
+
+          <line x1="480" y1="158" x2="480" y2="166" stroke="currentColor" stroke-width="1.3" marker-end="url(#a)"/>
+
+          <rect x="250" y="166" width="460" height="42" rx="2" fill="var(--panel)" stroke="var(--mark)" stroke-width="1.3"/>
+          <text x="266" y="184" font-size="12" fill="currentColor">重排前 300 名 —— cross-encoder MiniLM</text>
+          <text x="266" y="200" font-size="10.5" fill="var(--mark)">與 BM25 順序 1:1 融合（純 CE 反而比 BM25 差 7 點 nDCG）</text>
+
+          <line x1="480" y1="208" x2="480" y2="214" stroke="currentColor" stroke-width="1.3" marker-end="url(#a)"/>
+
+          <rect x="250" y="214" width="460" height="40" rx="2" fill="var(--panel)" stroke="var(--rule)"/>
+          <text x="266" y="231" font-size="12" fill="currentColor">讀最前面 12 篇 —— 每篇抽 3 段相關段落</text>
+          <text x="266" y="247" font-size="10.5" fill="var(--ink-faint)">sidecar /passages；失敗才退回讀前 200 行</text>
+
+          <line x1="480" y1="254" x2="480" y2="292" stroke="currentColor" stroke-width="1.3" marker-end="url(#a)"/>
+
+          <!-- STAGE 2 : the loop -->
+          <rect x="20" y="266" width="920" height="382" rx="3" fill="var(--stage-bg)" stroke="var(--rule)"/>
+          <text x="34" y="288" font-size="10.5" font-family="ui-monospace, monospace" letter-spacing="1.6" fill="var(--ink-faint)">STAGE 2</text>
+          <text x="98" y="288" font-size="12" font-weight="600" fill="currentColor">證據迴圈 —— 最多 6 輪，或讀滿 60 篇為止</text>
+
+          <rect x="250" y="292" width="460" height="66" rx="2" fill="var(--panel)" stroke="var(--signal)" stroke-width="1.3"/>
+          <text x="266" y="313" font-size="12" fill="currentColor">judge：目前的證據夠不夠？</text>
+          <text x="266" y="331" font-size="10.5" fill="var(--signal)">Sol 讀「敘述 ＋ 已用過的查詢 ＋ 已讀的證據片段」</text>
+          <text x="266" y="348" font-size="10.5" fill="var(--ink-faint)">回一個 JSON：enough 布林值 ＋ 1–3 條後續查詢</text>
+
+          <!-- enough → exit right -->
+          <line x1="710" y1="325" x2="812" y2="325" stroke="var(--signal)" stroke-width="1.5" marker-end="url(#as)"/>
+          <text x="724" y="316" font-size="10.5" fill="var(--signal)">enough = true</text>
+          <text x="724" y="343" font-size="10.5" fill="var(--ink-faint)">16 / 22 題走這裡</text>
+
+          <!-- not enough → down -->
+          <line x1="480" y1="358" x2="480" y2="392" stroke="currentColor" stroke-width="1.3" marker-end="url(#a)"/>
+          <text x="490" y="378" font-size="10.5" fill="currentColor">enough = false</text>
+
+          <rect x="250" y="392" width="460" height="74" rx="2" fill="var(--panel)" stroke="var(--mark)" stroke-width="1.3"/>
+          <text x="266" y="412" font-size="12" fill="currentColor">查詢合法性檢查（程式做，不是模型）</text>
+          <text x="266" y="430" font-size="10.5" fill="var(--ink-faint)">4–12 個英數詞 · 不得重複先前查詢 · 不得含程式碼符號</text>
+          <text x="266" y="447" font-size="10.5" fill="var(--ink-faint)">不得含 comprehensive / evidence / detailed 這類空泛詞</text>
+          <text x="266" y="461" font-size="10.5" fill="var(--mark)">通過的最多取 3 條，全被擋下就停止迴圈</text>
+
+          <line x1="480" y1="466" x2="480" y2="500" stroke="currentColor" stroke-width="1.3" marker-end="url(#a)"/>
+
+          <rect x="250" y="500" width="460" height="70" rx="2" fill="var(--panel)" stroke="var(--rule)"/>
+          <text x="266" y="520" font-size="12" fill="currentColor">加權 RRF 併回排序</text>
+          <text x="266" y="541" font-size="11.5" font-family="ui-monospace, monospace" fill="var(--signal)">錨點權重 1.0　後續查詢各 0.25　rrf_k = 60</text>
+          <text x="266" y="560" font-size="10.5" fill="var(--ink-faint)">原始敘述始終壓過後續查詢，主題不會被帶偏</text>
+
+          <line x1="480" y1="570" x2="480" y2="600" stroke="currentColor" stroke-width="1.3" marker-end="url(#a)"/>
+
+          <rect x="250" y="600" width="460" height="40" rx="2" fill="var(--panel)" stroke="var(--rule)"/>
+          <text x="266" y="625" font-size="12" fill="currentColor">再讀 10 篇沒讀過的文件</text>
+
+          <!-- loop back -->
+          <line x1="250" y1="620" x2="150" y2="620" stroke="currentColor" stroke-width="1.3"/>
+          <line x1="150" y1="620" x2="150" y2="325" stroke="currentColor" stroke-width="1.3"/>
+          <line x1="150" y1="325" x2="250" y2="325" stroke="currentColor" stroke-width="1.3" marker-end="url(#a)"/>
+          <text x="60" y="466" font-size="10.5" fill="currentColor">回到 judge</text>
+          <text x="60" y="483" font-size="10.5" fill="var(--ink-faint)">帶著更多證據</text>
+          <text x="60" y="500" font-size="10.5" fill="var(--ink-faint)">再問一次</text>
+
+          <!-- cap exit -->
+          <rect x="812" y="292" width="118" height="66" rx="2" fill="var(--panel)" stroke="var(--signal)" stroke-width="1.3"/>
+          <text x="826" y="313" font-size="11.5" fill="currentColor">離開迴圈</text>
+          <text x="826" y="331" font-size="10.5" fill="var(--ink-faint)">實際讀取</text>
+          <text x="826" y="347" font-size="10.5" fill="var(--signal)">中位 56 篇</text>
+
+          <line x1="710" y1="620" x2="871" y2="620" stroke="var(--mark)" stroke-width="1.3" stroke-dasharray="5 3"/>
+          <line x1="871" y1="620" x2="871" y2="360" stroke="var(--mark)" stroke-width="1.3" stroke-dasharray="5 3" marker-end="url(#am)"/>
+          <text x="722" y="612" font-size="10.5" fill="var(--mark)">讀滿 60 篇強制離開 —— 6 / 22 題撞到這個上限</text>
+
+          <line x1="871" y1="358" x2="871" y2="358" stroke="none"/>
+          <line x1="480" y1="648" x2="480" y2="712" stroke="var(--signal)" stroke-width="1.6" marker-end="url(#as)"/>
+          <text x="490" y="684" font-size="10.5" font-family="ui-monospace, monospace" fill="var(--signal)">讀過的全部文件（中位 56 篇）</text>
+
+          <!-- STAGE 3 -->
+          <rect x="20" y="684" width="920" height="270" rx="3" fill="var(--stage-bg)" stroke="var(--rule)"/>
+          <text x="34" y="706" font-size="10.5" font-family="ui-monospace, monospace" letter-spacing="1.6" fill="var(--ink-faint)">STAGE 3</text>
+          <text x="98" y="706" font-size="12" font-weight="600" fill="currentColor">單次密集寫作 —— 一次看完所有證據寫完整篇</text>
+
+          <rect x="230" y="712" width="500" height="106" rx="2" fill="var(--panel)" stroke="var(--signal)" stroke-width="1.3"/>
+          <text x="246" y="733" font-size="12" fill="currentColor">answer_generation（Sol）</text>
+          <text x="246" y="754" font-size="10.5" fill="var(--ink-faint)">不分批 —— 56 篇同時在上下文；依 checklist 面向組織段落</text>
+          <text x="246" y="772" font-size="10.5" fill="var(--ink-faint)">寫成約 58 句短句，每句配 1 個引用</text>
+          <text x="246" y="790" font-size="10.5" fill="var(--ink-faint)">每題約 1001 詞，壓在 1024 詞上限之下</text>
+          <text x="246" y="810" font-size="10.5" fill="var(--signal)">上下文夠寬，所以每句都貼得住某一篇文件</text>
+
+          <line x1="480" y1="818" x2="480" y2="846" stroke="currentColor" stroke-width="1.4" marker-end="url(#a)"/>
+
+          <rect x="230" y="840" width="500" height="42" rx="2" fill="var(--panel)" stroke="var(--rule)"/>
+          <text x="246" y="858" font-size="12" fill="currentColor">verify_revise（Sol）· 每批 20 句</text>
+          <text x="246" y="874" font-size="10.5" fill="var(--ink-faint)">逐句比對被引的文件：完全支持就保留，說過頭就改寫成證據撐得住的說法</text>
+
+          <line x1="480" y1="882" x2="480" y2="890" stroke="currentColor" stroke-width="1.3" marker-end="url(#a)"/>
+
+          <rect x="230" y="890" width="500" height="26" rx="2" fill="var(--panel)" stroke="var(--rule)"/>
+          <text x="246" y="907" font-size="10.5" fill="var(--ink-faint)">字數修剪（第二次）—— 驗證會讓字數回升，可能超過 1024</text>
+
+          <line x1="480" y1="916" x2="480" y2="924" stroke="currentColor" stroke-width="1.3" marker-end="url(#a)"/>
+
+          <rect x="230" y="924" width="500" height="26" rx="2" fill="var(--panel)" stroke="var(--mark)" stroke-width="1.3"/>
+          <text x="246" y="941" font-size="10.5" fill="var(--mark)">引用按支持強度排序 —— 官方每句只判第一個引用</text>
+
+          <line x1="480" y1="950" x2="480" y2="962" stroke="var(--signal)" stroke-width="1.6" marker-end="url(#as)"/>
+
+          <!-- STAGE 4 output -->
+          <rect x="20" y="962" width="920" height="234" rx="3" fill="var(--stage-bg)" stroke="var(--signal)" stroke-width="1.4"/>
+          <text x="34" y="984" font-size="10.5" font-family="ui-monospace, monospace" letter-spacing="1.6" fill="var(--signal)">STAGE 4</text>
+          <text x="98" y="984" font-size="12" font-weight="600" fill="currentColor">輸出</text>
+
+          <rect x="230" y="988" width="500" height="76" rx="2" fill="var(--panel)" stroke="var(--signal)" stroke-width="1.8"/>
+          <text x="246" y="1010" font-size="12" font-weight="600" fill="var(--signal)">rag_output_trec_rag_2026.jsonl（dev22）</text>
+          <text x="246" y="1030" font-size="10.5" fill="var(--ink-faint)">dev 22 題 · 每題中位 58 句 · 每題引用 22 篇不同文件</text>
+          <text x="246" y="1048" font-size="10.5" fill="var(--ink-faint)">每句 1 個引用（平均 1.03，官方上限 3）</text>
+
+          <rect x="60" y="1092" width="840" height="86" rx="2" fill="var(--panel)" stroke="var(--rule)"/>
+          <text x="76" y="1114" font-size="11.5" font-weight="600" fill="currentColor">為什麼引用幾乎不會錯</text>
+          <text x="76" y="1134" font-size="10.5" fill="var(--ink-faint)">① Stage 2 讀滿 56 篇，Stage 3 一次全看 —— 每句都找得到能貼的來源</text>
+          <text x="76" y="1152" font-size="10.5" fill="var(--ink-faint)">② 短句 ＋ 一句一引用，不去綜合多篇，也就沒有「哪篇都不完全支持」的句子</text>
+          <text x="76" y="1170" font-size="10.5" fill="var(--ink-faint)">③ verify_revise 再過一遍，撐不住的句子當場改掉</text>
+        </svg>
+      </div>
+      <figcaption>候選池只有 1000 篇，但迴圈會反覆判斷、補查詢、加讀文件，中位讀到 56 篇。<strong>寫作是一次看完所有證據寫完整篇</strong>，不是切成面向各寫各的 —— 上下文夠寬，每句才貼得住單一來源。</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <h2>為什麼選它而不是我們涵蓋率最高的版本</h2>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>版本</th><th>V_strict</th><th>A</th><th>FS</th><th>NS</th><th>不支持的引用</th></tr></thead>
+        <tbody>
+          <tr class="hi"><td>W5c-pilot</td><td class="n">0.4656</td><td class="n">0.5298</td><td class="n">97.0%</td><td class="n">0.1%</td><td class="n">1 筆</td></tr>
+          <tr class="bad"><td>V2-ce（我們最高涵蓋）</td><td class="n">0.5110</td><td class="n">0.5652</td><td class="n">19.9%</td><td class="n">23.0%</td><td class="n">262 筆</td></tr>
+          <tr><td>V2d-split</td><td class="n">0.4967</td><td class="n">0.5417</td><td class="n">37.1%</td><td class="n">28.6%</td><td class="n">376 筆</td></tr>
+          <tr><td>W5deep（21 題）</td><td class="n">0.4748</td><td class="n">0.5548</td><td class="n">94.7%</td><td class="n">0.2%</td><td class="n">3 筆</td></tr>
+          <tr><td>W5rep</td><td class="n">0.4145</td><td class="n">0.4862</td><td class="n">94.8%</td><td class="n">0.1%</td><td class="n">1 筆</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>2026 的官方 RAG 評分有<strong>三個成分</strong>：<strong>系統兩兩對打</strong>的並排比較、<strong>nugget rubric</strong> 個別評分，以及<strong>加權引用精確率與召回率</strong>。涵蓋率只影響 nugget 那一項，<strong>引用品質自己就是一個計分項</strong>。至於對打——guidelines 只說評審選哪份比較好，沒有寫評分依據，但兩份答案並排時一份四分之一引用掛錯、一份幾乎零錯誤，很難想像不影響判斷（這一句是推論，不是條文）。</p>
+    <p class="note">2026 track guidelines 對 RAG 任務明文列出 <strong>weighted citation precision</strong>（給出的引用有多少真的支持那句話）與 <strong>weighted citation recall</strong>（有多少句話被它引的段落支持），而且<strong>沒有引用的句子在 recall 得 0</strong>。這是計分項，不是品質建議 —— 262 筆判定不支持的引用會直接吃掉 precision。W5c-pilot 讓出的 0.045 涵蓋率只影響 nugget 那一套，換到的是另外兩套的乾淨。</p>
+  </section>
+
+  <section>
+    <h2>執行紀錄</h2>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>階段</th><th>項目</th><th>值</th></tr></thead>
+        <tbody>
+          <tr><td class="st">STAGE 1</td><td>候選池深度</td><td class="n">1000</td></tr>
+          <tr><td class="st">STAGE 1</td><td>初讀篇數 / 每篇行數上限</td><td class="n">12 / 200</td></tr>
+          <tr><td class="st">STAGE 2</td><td>每輪加讀 / 迭代上限 / 讀取上限</td><td class="n">10 / 6 輪 / 60 篇</td></tr>
+          <tr><td class="st">STAGE 2</td><td>實際讀取（中位）</td><td class="n">56 篇（12–60）</td></tr>
+          <tr><td class="st">STAGE 2</td><td>實際迭代（中位）</td><td class="n">6 輪（1–6）</td></tr>
+          <tr><td class="st">STAGE 2</td><td>停止原因</td><td class="n">enough 16 題 · 讀滿 60 篇 6 題</td></tr>
+          <tr><td class="st">STAGE 2</td><td>融合權重 / rrf_k</td><td class="n">1.0 vs 0.25 / 60</td></tr>
+          <tr><td class="st">STAGE 3</td><td>每題句數 / 詞數（中位）</td><td class="n">58 句 / 1001 詞</td></tr>
+          <tr><td class="st">STAGE 3</td><td>每句引用數</td><td class="n">1（平均 1.03）</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p><strong>還沒到頂：</strong>22 題裡有 <strong>6 題</strong>是撞到「讀滿 60 篇」才停的，不是判官說夠了。把上限再拉高有機會再拿到涵蓋率 —— 但要小心 W5deep2 的前車之鑑：上限拉到 140 篇時 17 題的輸出被截斷、只寫出 3–9 句，分數崩到 0.2328，而 <code style="font-family:var(--mono)">failed_topics</code> 卻是空的。<strong>拉高讀取量一定要同時把輸出 token 上限放大。</strong></p>
+  </section>
+
+  <section>
+    <h2>成本</h2>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>階段</th><th>模型</th><th>呼叫次數</th><th>耗時</th></tr></thead>
+        <tbody>
+          <tr><td>judge</td><td class="k">gpt-5.6-sol</td><td class="n">114</td><td class="n">15 分</td></tr>
+          <tr><td>verify_revise</td><td class="k">gpt-5.6-sol</td><td class="n">73</td><td class="n">29 分</td></tr>
+          <tr><td>answer_generation</td><td class="k">gpt-5.6-sol</td><td class="n">23</td><td class="n">23 分</td></tr>
+          <tr class="hi"><td>合計（22 題）</td><td class="k">全程付費模型</td><td class="n">210</td><td class="n">66 分</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p><strong>三個階段全部走 Sol，沒有任何一步用免費模型。</strong>要在正式題目上重跑就必須有可用的 codex 登入 —— 這是這個版本最實際的風險，跟分數無關。</p>
+  </section>
+
+  <section>
+    <h2>檔案</h2>
+    <ul class="paths">
+      <li><code>runs/ladder/W5c-pilot/rag_output_trec_rag_2026.jsonl</code><span>答案輸出本體</span></li>
+      <li><code>runs/ladder/W5c-pilot/config.json</code><span>讀取預算與檢索設定</span></li>
+      <li><code>runs/ladder/W5c-pilot/iteration_trace.jsonl</code><span>每輪的查詢、judge 判斷、停止原因</span></li>
+      <li><code>runs/ladder/W5c-pilot/final_read_docs_trace.jsonl</code><span>每題實際讀了哪些文件、引用了哪些</span></li>
+      <li><code>runs/ladder/W5c-pilot/llm_trace.jsonl</code><span>每次模型呼叫的階段、模型、耗時</span></li>
+      <li><code>eval/results/W5c-pilot.nchc-gpt-oss-120b.summary.json</code><span>涵蓋率與引用評分摘要</span></li>
+      <li><code>../kuan/kuan/team-stack-w4/docs/agentic_rag_baseline.md</code><span>kuan 寫的流程說明（Stage 1–2 的規則出處）</span></li>
+    </ul>
+    <p style="font-size:.84rem">根目錄 <code style="font-family:var(--mono);color:var(--signal)">/tmp2/intern/wei/team-copies/integrated-pipeline</code>。R 任務是另一條線的產物，見 <code style="font-family:var(--mono);color:var(--signal)">docs/figures/VFs_R_architecture.html</code>。</p>
+  </section>
+
+</div>

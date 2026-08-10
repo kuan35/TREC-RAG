@@ -1,0 +1,483 @@
+<title>Pipeline Figures — 論文插圖版</title>
+
+<style>
+  :root {
+    --ink:#1A1D21; --ink-soft:#4E555D; --ink-faint:#858E97;
+    --ground:#FFFFFF; --panel:#FFFFFF; --rule:#C9D1D8; --dash:#9AA5AE;
+    --node-ink:#161A1D; --node-sub:#4A535B;
+    --in-bg:#D8EBDA;  --in-bd:#4E7D55;
+    --dat-bg:#D6E4F4; --dat-bd:#3F6C9E;
+    --llm-bg:#FBEFC9; --llm-bd:#A5852C;
+    --prc-bg:#FFFFFF; --prc-bd:#8C979F;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Noto Serif TC", serif;
+    --sans: system-ui, -apple-system, "Segoe UI", "Noto Sans TC", "PingFang TC", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink:#E6E9EC; --ink-soft:#AAB3BB; --ink-faint:#78838C;
+      --ground:#101316; --panel:#171B1F; --rule:#333B42; --dash:#5C666E;
+      --node-ink:#0E1113; --node-sub:#2E353B;
+      --in-bg:#A6CFAC; --in-bd:#D3EBD7;
+      --dat-bg:#AECAE8; --dat-bd:#D6E4F4;
+      --llm-bg:#EBDBA6; --llm-bd:#FBEFC9;
+      --prc-bg:#E3E8EB; --prc-bd:#F0F3F5; }
+  }
+  :root[data-theme="dark"] {
+    --ink:#E6E9EC; --ink-soft:#AAB3BB; --ink-faint:#78838C;
+    --ground:#101316; --panel:#171B1F; --rule:#333B42; --dash:#5C666E;
+    --node-ink:#0E1113; --node-sub:#2E353B;
+    --in-bg:#A6CFAC; --in-bd:#D3EBD7; --dat-bg:#AECAE8; --dat-bd:#D6E4F4;
+    --llm-bg:#EBDBA6; --llm-bd:#FBEFC9; --prc-bg:#E3E8EB; --prc-bd:#F0F3F5;
+  }
+  :root[data-theme="light"] {
+    --ink:#1A1D21; --ink-soft:#4E555D; --ink-faint:#858E97;
+    --ground:#FFFFFF; --panel:#FFFFFF; --rule:#C9D1D8; --dash:#9AA5AE;
+    --node-ink:#161A1D; --node-sub:#4A535B;
+    --in-bg:#D8EBDA; --in-bd:#4E7D55; --dat-bg:#D6E4F4; --dat-bd:#3F6C9E;
+    --llm-bg:#FBEFC9; --llm-bd:#A5852C; --prc-bg:#FFFFFF; --prc-bd:#8C979F;
+  }
+
+  body { background: var(--ground); color: var(--ink); font-family: var(--sans); line-height: 1.6; -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 62rem; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; display: flex; flex-direction: column; gap: 2.4rem; }
+
+  h1 { font-family: var(--serif); font-size: 1.7rem; font-weight: 600; letter-spacing: -.01em; margin: 0; text-wrap: balance; }
+  .sub { color: var(--ink-soft); font-size: .92rem; margin: .5rem 0 0; max-width: 58ch; }
+  .head { border-bottom: 1px solid var(--rule); padding-bottom: 1.3rem; }
+
+  figure { margin: 0; display: flex; flex-direction: column; gap: .9rem; }
+  .scroll { overflow-x: auto; }
+  svg { display: block; max-width: 100%; height: auto; color: var(--ink); }
+  figcaption { font-size: .86rem; color: var(--ink-soft); max-width: 66ch; margin: 0 auto; }
+  figcaption b { font-weight: 620; color: var(--ink); }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.4rem; font-size: .8rem; color: var(--ink-soft); justify-content: center; }
+  .legend span { display: inline-flex; align-items: center; gap: .45rem; }
+  .sw { width: 1.05rem; height: .72rem; border-radius: 2px; display: inline-block; }
+
+  section { display: flex; flex-direction: column; gap: 1rem; }
+  section > p { margin: 0; max-width: 64ch; color: var(--ink-soft); font-size: .92rem; }
+  section > p strong { color: var(--ink); font-weight: 620; }
+  h2 { font-family: var(--serif); font-size: 1.12rem; font-weight: 600; margin: 0; }
+  code { font-family: var(--mono); font-size: .85em; }
+  .foot { font-size: .82rem; color: var(--ink-faint); border-top: 1px solid var(--rule); padding-top: 1.2rem; }
+</style>
+
+<div class="wrap">
+
+  <header class="head">
+    <h1>CFDA at TREC 2026 — Pipeline Figures</h1>
+    <p class="sub">依 CFDA at TREC 2025 RAG 報告的插圖慣例重繪：橫向流動、虛線框分段、節點依角色配色、平行分支以省略號收斂。參數與判定式保留在節點內。</p>
+  </header>
+
+  <div class="legend">
+    <span><i class="sw" style="background:var(--in-bg);border:1px solid var(--in-bd)"></i>輸入 / 最終輸出</span>
+    <span><i class="sw" style="background:var(--dat-bg);border:1px solid var(--dat-bd)"></i>中間產物</span>
+    <span><i class="sw" style="background:var(--llm-bg);border:1px solid var(--llm-bd)"></i>模型元件</span>
+    <span><i class="sw" style="background:var(--prc-bg);border:1px solid var(--prc-bd)"></i>確定性處理</span>
+  </div>
+
+  <!-- ══════════ FIGURE 1 — R ══════════ -->
+  <figure>
+    <div class="scroll">
+      <svg viewBox="0 0 1120 706" role="img" aria-label="Figure 1：R 任務檢索管線。Stage 1 用錨點原文、Query2Doc 擴展、agentic 迴圈的追問三種查詢各跑 BM25，得到權重 1.0、1.0、0.25 的排名。Stage 2 加權 RRF 融合成 top-5000 候選池，取前 100 名經 BM25 名次、MiniLM 交叉編碼器、bge-m3 三軌重排。Stage 3 另外用 Core Facet 生 14 條查詢建一個獨立的 facet 池，splice-200 凍結重排後的前 200 名、把 201 到 5000 名整段換成 facet 池。Stage 4 對 101 到 5000 名做深度交叉編碼器重排，最後逐題數出融合分數達該題最高分兩成的篇數作為 k，取前 k 篇輸出。" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="g1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
+          <marker id="g1m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--llm-bd)"/></marker>
+        </defs>
+
+        <!-- ══ ROW 1 · STAGE 1 建池查詢 ══ -->
+        <rect x="16" y="16" width="1088" height="196" rx="4" fill="none" stroke="var(--dash)" stroke-dasharray="6 4"/>
+        <text x="30" y="36" font-size="10" font-family="ui-monospace, monospace" letter-spacing="1.2" fill="var(--ink-faint)">STAGE 1 · 建池查詢 —— 三種來源，權重不同</text>
+
+        <rect x="30" y="97" width="92" height="36" rx="4" fill="var(--in-bg)" stroke="var(--in-bd)" stroke-width="1.1"/>
+        <text x="76" y="120" text-anchor="middle" font-size="12" fill="var(--node-ink)">Narrative</text>
+        <line x1="122" y1="115" x2="140" y2="115" stroke="currentColor"/>
+        <line x1="140" y1="60" x2="140" y2="170" stroke="currentColor"/>
+        <line x1="140" y1="60"  x2="160" y2="60"  stroke="currentColor" marker-end="url(#g1)"/>
+        <line x1="140" y1="115" x2="160" y2="115" stroke="currentColor" marker-end="url(#g1)"/>
+        <line x1="140" y1="170" x2="160" y2="170" stroke="currentColor" marker-end="url(#g1)"/>
+
+        <rect x="162" y="40" width="196" height="40" rx="4" fill="var(--prc-bg)" stroke="var(--prc-bd)"/>
+        <text x="174" y="57" font-size="11.5" fill="var(--node-ink)">錨點：原文照送</text>
+        <text x="174" y="72" font-size="9.5" fill="var(--node-sub)">敘述一字不改當查詢</text>
+
+        <rect x="162" y="95" width="196" height="40" rx="4" fill="var(--llm-bg)" stroke="var(--llm-bd)"/>
+        <text x="174" y="112" font-size="11.5" fill="var(--node-ink)">Query2Doc LLM</text>
+        <text x="174" y="127" font-size="9.5" fill="var(--node-sub)">生假答案接在敘述後，敘述重複 5 次</text>
+
+        <rect x="162" y="150" width="196" height="40" rx="4" fill="var(--llm-bg)" stroke="var(--llm-bd)"/>
+        <text x="174" y="167" font-size="11.5" fill="var(--node-ink)">迴圈追問查詢</text>
+        <text x="174" y="182" font-size="9.5" fill="var(--node-sub)">judge 判定證據不足時才生（每題 0–5 條）</text>
+
+        <line x1="358" y1="60"  x2="382" y2="60"  stroke="currentColor" marker-end="url(#g1)"/>
+        <line x1="358" y1="115" x2="382" y2="115" stroke="currentColor" marker-end="url(#g1)"/>
+        <line x1="358" y1="170" x2="382" y2="170" stroke="currentColor" marker-end="url(#g1)"/>
+
+        <rect x="384" y="40" width="140" height="40" rx="4" fill="var(--prc-bg)" stroke="var(--prc-bd)"/>
+        <text x="396" y="57" font-size="11.5" fill="var(--node-ink)">BM25 檢索</text>
+        <text x="396" y="72" font-size="9.5" font-family="ui-monospace, monospace" fill="var(--node-sub)">depth 5000</text>
+        <rect x="384" y="95" width="140" height="40" rx="4" fill="var(--prc-bg)" stroke="var(--prc-bd)"/>
+        <text x="396" y="112" font-size="11.5" fill="var(--node-ink)">BM25 檢索</text>
+        <text x="396" y="127" font-size="9.5" font-family="ui-monospace, monospace" fill="var(--node-sub)">depth 5000</text>
+        <rect x="384" y="150" width="140" height="40" rx="4" fill="var(--prc-bg)" stroke="var(--prc-bd)"/>
+        <text x="396" y="167" font-size="11.5" fill="var(--node-ink)">BM25 檢索 ×n</text>
+        <text x="396" y="182" font-size="9.5" font-family="ui-monospace, monospace" fill="var(--node-sub)">depth 5000</text>
+
+        <line x1="524" y1="60"  x2="548" y2="60"  stroke="currentColor" marker-end="url(#g1)"/>
+        <line x1="524" y1="115" x2="548" y2="115" stroke="currentColor" marker-end="url(#g1)"/>
+        <line x1="524" y1="170" x2="548" y2="170" stroke="currentColor" marker-end="url(#g1)"/>
+
+        <rect x="550" y="42" width="88" height="36" rx="4" fill="var(--dat-bg)" stroke="var(--dat-bd)"/>
+        <text x="594" y="64" text-anchor="middle" font-size="12" fill="var(--node-ink)">Run A</text>
+        <rect x="550" y="97" width="88" height="36" rx="4" fill="var(--dat-bg)" stroke="var(--dat-bd)"/>
+        <text x="594" y="119" text-anchor="middle" font-size="12" fill="var(--node-ink)">Run B</text>
+        <rect x="550" y="152" width="88" height="36" rx="4" fill="var(--dat-bg)" stroke="var(--dat-bd)"/>
+        <text x="594" y="174" text-anchor="middle" font-size="12" fill="var(--node-ink)">Run C₁</text>
+        <text x="652" y="174" font-size="12" fill="var(--ink-faint)">…</text>
+        <rect x="668" y="152" width="88" height="36" rx="4" fill="var(--dat-bg)" stroke="var(--dat-bd)"/>
+        <text x="712" y="174" text-anchor="middle" font-size="12" fill="var(--node-ink)">Run Cₙ</text>
+
+        <text x="790" y="64" font-size="10.5" font-family="ui-monospace, monospace" fill="var(--ink-faint)">w = 1.00</text>
+        <text x="790" y="119" font-size="10.5" font-family="ui-monospace, monospace" fill="var(--ink-faint)">w = 1.00</text>
+        <text x="790" y="174" font-size="10.5" font-family="ui-monospace, monospace" fill="var(--ink-faint)">w = 0.25 each</text>
+
+        <!-- ══ ROW 2 · STAGE 2 融合與前段重排 ══ -->
+        <rect x="16" y="228" width="1088" height="196" rx="4" fill="none" stroke="var(--dash)" stroke-dasharray="6 4"/>
+        <text x="30" y="248" font-size="10" font-family="ui-monospace, monospace" letter-spacing="1.2" fill="var(--ink-faint)">STAGE 2 · 加權 RRF 融合 → 只重排前 100 名</text>
+
+        <text x="30" y="330" font-size="11" fill="var(--ink-faint)">Run A/B/C</text>
+        <line x1="92" y1="326" x2="118" y2="326" stroke="currentColor" marker-end="url(#g1)"/>
+        <rect x="120" y="302" width="152" height="48" rx="4" fill="var(--prc-bg)" stroke="var(--prc-bd)"/>
+        <text x="132" y="320" font-size="11.5" fill="var(--node-ink)">加權 RRF 融合</text>
+        <text x="132" y="336" font-size="9.5" font-family="ui-monospace, monospace" fill="var(--node-sub)">Σ wᵢ ÷ (60 + rankᵢ)</text>
+
+        <line x1="272" y1="326" x2="296" y2="326" stroke="currentColor" marker-end="url(#g1)"/>
+        <rect x="298" y="308" width="104" height="36" rx="4" fill="var(--dat-bg)" stroke="var(--dat-bd)"/>
+        <text x="350" y="324" text-anchor="middle" font-size="11.5" fill="var(--node-ink)">候選池</text>
+        <text x="350" y="338" text-anchor="middle" font-size="9.5" font-family="ui-monospace, monospace" fill="var(--node-ink)">top-5000</text>
+
+        <line x1="402" y1="326" x2="426" y2="326" stroke="currentColor" marker-end="url(#g1)"/>
+        <rect x="428" y="308" width="92" height="36" rx="4" fill="var(--dat-bg)" stroke="var(--dat-bd)"/>
+        <text x="474" y="324" text-anchor="middle" font-size="11.5" fill="var(--node-ink)">前 100 名</text>
+        <text x="474" y="338" text-anchor="middle" font-size="9" fill="var(--node-ink)">重排範圍</text>
+
+        <line x1="520" y1="326" x2="536" y2="326" stroke="currentColor"/>
+        <line x1="536" y1="282" x2="536" y2="370" stroke="currentColor"/>
+        <line x1="536" y1="282" x2="554" y2="282" stroke="currentColor" marker-end="url(#g1)"/>
+        <line x1="536" y1="326" x2="554" y2="326" stroke="currentColor" marker-end="url(#g1)"/>
+        <line x1="536" y1="370" x2="554" y2="370" stroke="currentColor" marker-end="url(#g1)"/>
+
+        <rect x="556" y="266" width="140" height="32" rx="4" fill="var(--prc-bg)" stroke="var(--prc-bd)"/>
+        <text x="568" y="282" font-size="11" fill="var(--node-ink)">軌道 1 · BM25 名次</text>
+        <text x="568" y="293" font-size="9" fill="var(--node-sub)">沿用不重算</text>
+        <rect x="556" y="310" width="140" height="32" rx="4" fill="var(--llm-bg)" stroke="var(--llm-bd)"/>
+        <text x="568" y="326" font-size="11" fill="var(--node-ink)">軌道 2 · MiniLM CE</text>
+        <text x="568" y="337" font-size="9" fill="var(--node-sub)">敘述與全文前 512 token</text>
+        <rect x="556" y="354" width="140" height="32" rx="4" fill="var(--llm-bg)" stroke="var(--llm-bd)"/>
+        <text x="568" y="370" font-size="11" fill="var(--node-ink)">軌道 3 · bge-m3</text>
+        <text x="568" y="381" font-size="9" fill="var(--node-sub)">向量餘弦補語意</text>
+
+        <line x1="696" y1="282" x2="712" y2="282" stroke="currentColor"/>
+        <line x1="696" y1="326" x2="712" y2="326" stroke="currentColor"/>
+        <line x1="696" y1="370" x2="712" y2="370" stroke="currentColor"/>
+        <line x1="712" y1="282" x2="712" y2="370" stroke="currentColor"/>
+        <line x1="712" y1="326" x2="740" y2="326" stroke="currentColor" marker-end="url(#g1)"/>
+        <text x="726" y="319" text-anchor="middle" font-size="9" font-family="ui-monospace, monospace" fill="var(--ink-faint)">RRF</text>
+
+        <rect x="742" y="304" width="168" height="44" rx="4" fill="var(--dat-bg)" stroke="var(--dat-bd)"/>
+        <text x="754" y="322" font-size="11.5" fill="var(--node-ink)">重排後的前 200 名</text>
+        <text x="754" y="337" font-size="9" fill="var(--node-ink)">下一階段會被逐字凍結</text>
+
+        <text x="930" y="322" font-size="9.5" fill="var(--ink-faint)">前 10 名到此定案 ——</text>
+        <text x="930" y="336" font-size="9.5" fill="var(--ink-faint)">後面兩階都碰不到它</text>
+
+        <!-- ══ ROW 3 · STAGE 3–4 facet 補後段、深度重排、切點 ══ -->
+        <rect x="16" y="440" width="1088" height="250" rx="4" fill="none" stroke="var(--dash)" stroke-dasharray="6 4"/>
+        <text x="30" y="460" font-size="10" font-family="ui-monospace, monospace" letter-spacing="1.2" fill="var(--ink-faint)">STAGE 3–4 · Core Facet 另建一池換掉後段 → 深度重排 → 逐題切點</text>
+
+        <rect x="30" y="482" width="176" height="44" rx="4" fill="var(--llm-bg)" stroke="var(--llm-bd)"/>
+        <text x="42" y="500" font-size="11.5" fill="var(--node-ink)">Core Facet LLM</text>
+        <text x="42" y="515" font-size="9.5" fill="var(--node-sub)">7 條 rewrite ＋ 7 條 facet（另外生的）</text>
+        <line x1="206" y1="504" x2="230" y2="504" stroke="currentColor" marker-end="url(#g1)"/>
+        <rect x="232" y="482" width="132" height="44" rx="4" fill="var(--prc-bg)" stroke="var(--prc-bd)"/>
+        <text x="244" y="500" font-size="11.5" fill="var(--node-ink)">BM25 檢索 ×14</text>
+        <text x="244" y="515" font-size="9.5" font-family="ui-monospace, monospace" fill="var(--node-sub)">depth 1000 each</text>
+        <line x1="364" y1="504" x2="388" y2="504" stroke="currentColor" marker-end="url(#g1)"/>
+        <rect x="390" y="482" width="128" height="44" rx="4" fill="var(--prc-bg)" stroke="var(--prc-bd)"/>
+        <text x="402" y="500" font-size="11.5" fill="var(--node-ink)">plain RRF</text>
+        <text x="402" y="515" font-size="9.5" fill="var(--node-sub)">不加權，這些查詢地位相同</text>
+        <line x1="518" y1="504" x2="542" y2="504" stroke="currentColor" marker-end="url(#g1)"/>
+        <rect x="544" y="486" width="104" height="36" rx="4" fill="var(--dat-bg)" stroke="var(--dat-bd)"/>
+        <text x="596" y="502" text-anchor="middle" font-size="11.5" fill="var(--node-ink)">facet 池</text>
+        <text x="596" y="516" text-anchor="middle" font-size="9.5" font-family="ui-monospace, monospace" fill="var(--node-ink)">top-5000</text>
+
+        <line x1="826" y1="348" x2="826" y2="482" stroke="var(--llm-bd)" stroke-width="1.3" stroke-dasharray="5 3" marker-end="url(#g1m)"/>
+        <text x="836" y="420" font-size="9.5" fill="var(--llm-bd)">凍結的前 200 名</text>
+        <line x1="648" y1="504" x2="700" y2="504" stroke="currentColor"/>
+        <line x1="700" y1="504" x2="700" y2="530" stroke="currentColor"/>
+        <line x1="700" y1="530" x2="742" y2="530" stroke="currentColor" marker-end="url(#g1)"/>
+        <text x="660" y="546" font-size="9" fill="var(--ink-faint)">補 201–5000 名</text>
+
+        <rect x="744" y="484" width="180" height="52" rx="4" fill="var(--prc-bg)" stroke="var(--prc-bd)"/>
+        <text x="756" y="502" font-size="11.5" fill="var(--node-ink)">⑤ splice-200</text>
+        <text x="756" y="516" font-size="9.5" fill="var(--node-sub)">前 200 逐字凍結，201–5000 整段</text>
+        <text x="756" y="528" font-size="9.5" fill="var(--node-sub)">換成 facet 池（實測換掉 4800 篇）</text>
+
+        <line x1="924" y1="510" x2="948" y2="510" stroke="currentColor" marker-end="url(#g1)"/>
+        <rect x="950" y="484" width="150" height="52" rx="4" fill="var(--llm-bg)" stroke="var(--llm-bd)"/>
+        <text x="962" y="502" font-size="11.5" fill="var(--node-ink)">⑥b 深度 CE 重排</text>
+        <text x="962" y="516" font-size="9.5" fill="var(--node-sub)">rank 101–5000，與池順序 1:1 RRF</text>
+        <text x="962" y="528" font-size="9.5" fill="var(--node-sub)">純 CE 取代反而 −0.031</text>
+
+        <line x1="1025" y1="536" x2="1025" y2="558" stroke="currentColor"/>
+        <line x1="1025" y1="558" x2="430" y2="558" stroke="currentColor"/>
+        <line x1="430" y1="558" x2="430" y2="582" stroke="currentColor" marker-end="url(#g1)"/>
+
+        <rect x="256" y="584" width="348" height="52" rx="4" fill="var(--prc-bg)" stroke="var(--prc-bd)"/>
+        <text x="268" y="602" font-size="11.5" fill="var(--node-ink)">⑦ 變動 k 切點</text>
+        <text x="268" y="616" font-size="9.5" font-family="ui-monospace, monospace" fill="var(--node-sub)">k = clamp(#{score ≥ 0.2 × 該題最高分}, 4, 1000)</text>
+        <text x="268" y="629" font-size="9" fill="var(--node-sub)">分數取自重排前的池 —— 重排只改順序，不改每題交幾篇</text>
+
+        <line x1="604" y1="610" x2="628" y2="610" stroke="currentColor" marker-end="url(#g1)"/>
+        <rect x="630" y="590" width="200" height="40" rx="4" fill="var(--in-bg)" stroke="var(--in-bd)" stroke-width="1.1"/>
+        <text x="642" y="607" font-size="12" fill="var(--node-ink)">R 提交檔</text>
+        <text x="642" y="621" font-size="9" fill="var(--node-ink)">每題中位 688 篇 · 18 種相異 k · Recall 0.2343</text>
+      </svg>
+    </div>
+    <figcaption><b>Figure 1:</b> Multi-Source Pool Construction, Head-Only Tri-Track Reranking, Facet-Pool Splicing and Deep Cross-Encoder Tail Reranking with Per-Topic Variable-<i>k</i> Cutoff.　
+      <b>順序很重要，容易看反</b>：先融合、<b>再重排前 100 名</b>、最後才 splice —— splice 凍結的是<b>已經融合又重排過</b>的前 200 名，不是原始 BM25 的前 200 名。
+      Core Facet 的 14 條查詢<b>不參與 Stage 2 的加權 RRF</b>，它們另建一個 facet 池，只用來換掉 201–5000 名（實測換掉 4800 篇）。
+      因此 <b>facet 與 splice 對 nDCG@10 的貢獻恆為零</b>，它們的價值全在 recall；而前 10 名完全由 Stage 2 的融合＋三軌重排決定 —— 實測融合後的 top-10 與錨點 BM25 的 top-10 平均只重疊 3.2/10，22 題沒有一題相同。</figcaption>
+  </figure>
+
+  <!-- ══════════ FIGURE 2 — RAG ══════════ -->
+  <figure>
+    <div class="scroll">
+      <svg viewBox="0 0 1120 660" role="img" aria-label="Figure 2：RAG 任務管線。敘述查 BM25 取回 1000 篇後，先用 MiniLM 交叉編碼器對前 300 名重排並與 BM25 順序 1:1 RRF 融合，再讀最前面 12 篇、每篇由 sidecar 抽 3 段相關段落；judge 判斷證據是否足夠，不足則產生後續查詢，經規則過濾與加權 RRF 併回排序後再讀 10 篇，迴圈最多 6 輪或讀滿 60 篇；證據收足後由寫作模型一次看完全部證據、依 checklist 面向組織成句，最後逐句驗證，改寫版本未通過驗證則保留原句。" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="g2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
+          <marker id="g2m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--llm-bd)"/></marker>
+        </defs>
+
+        <!-- ROW 1 -->
+        <rect x="16" y="16" width="1088" height="150" rx="4" fill="none" stroke="var(--dash)" stroke-dasharray="6 4"/>
+        <text x="30" y="36" font-size="10" font-family="ui-monospace, monospace" letter-spacing="1.2" fill="var(--ink-faint)">STAGE 1 · 建池與初讀</text>
+
+        <rect x="30" y="76" width="92" height="46" rx="4" fill="var(--in-bg)" stroke="var(--in-bd)" stroke-width="1.1"/>
+        <text x="76" y="104" text-anchor="middle" font-size="12" fill="var(--node-ink)">Narrative</text>
+
+        <line x1="122" y1="99" x2="148" y2="99" stroke="currentColor" marker-end="url(#g2)"/>
+
+        <rect x="150" y="70" width="196" height="58" rx="4" fill="var(--prc-bg)" stroke="var(--prc-bd)"/>
+        <text x="162" y="89" font-size="11.5" fill="var(--node-ink)">錨點 BM25 · 深度 1000</text>
+        <text x="162" y="105" font-size="9.5" fill="var(--node-sub)">敘述原文直接查 climbmix-400b</text>
+        <text x="162" y="118" font-size="9.5" fill="var(--node-sub)">這 1000 篇就是候選池的全部</text>
+
+        <line x1="346" y1="99" x2="372" y2="99" stroke="currentColor" marker-end="url(#g2)"/>
+
+        <rect x="374" y="70" width="240" height="58" rx="4" fill="var(--llm-bg)" stroke="var(--llm-bd)"/>
+        <text x="386" y="89" font-size="11.5" fill="var(--node-ink)">重排前 300 名 · cross-encoder MiniLM</text>
+        <text x="386" y="105" font-size="9.5" fill="var(--node-sub)">與 BM25 順序 1:1 RRF 融合（k = 60）</text>
+        <text x="386" y="118" font-size="9.5" fill="var(--node-sub)">純 CE 排序反而比 BM25 差 7 點 nDCG</text>
+
+        <line x1="614" y1="99" x2="640" y2="99" stroke="currentColor" marker-end="url(#g2)"/>
+
+        <rect x="642" y="70" width="238" height="58" rx="4" fill="var(--dat-bg)" stroke="var(--dat-bd)"/>
+        <text x="654" y="89" font-size="11.5" fill="var(--node-ink)">讀最前面 12 篇 · 每篇抽 3 段</text>
+        <text x="654" y="105" font-size="9.5" fill="var(--node-sub)">sidecar /passages，max_passages = 3</text>
+        <text x="654" y="118" font-size="9.5" fill="var(--node-sub)">抽段失敗才退回讀全文前 200 行</text>
+
+        <!-- ROW 2 -->
+        <rect x="16" y="182" width="1088" height="272" rx="4" fill="none" stroke="var(--dash)" stroke-dasharray="6 4"/>
+        <text x="30" y="202" font-size="10" font-family="ui-monospace, monospace" letter-spacing="1.2" fill="var(--ink-faint)">STAGE 2 · 證據迴圈 —— 最多 6 輪，或讀滿 60 篇為止</text>
+
+        <rect x="150" y="240" width="196" height="62" rx="4" fill="var(--llm-bg)" stroke="var(--llm-bd)"/>
+        <text x="162" y="259" font-size="11.5" fill="var(--node-ink)">judge：證據夠不夠？</text>
+        <text x="162" y="275" font-size="9.5" fill="var(--node-sub)">讀敘述＋已用查詢＋已讀證據片段</text>
+        <text x="162" y="288" font-size="9.5" fill="var(--node-sub)">回 JSON：enough ＋ 1–3 條後續查詢</text>
+
+        <line x1="248" y1="302" x2="248" y2="336" stroke="currentColor" marker-end="url(#g2)"/>
+        <text x="256" y="323" font-size="9.5" fill="var(--node-sub)">enough = false</text>
+
+        <rect x="150" y="338" width="196" height="62" rx="4" fill="var(--prc-bg)" stroke="var(--prc-bd)"/>
+        <text x="162" y="357" font-size="11.5" fill="var(--node-ink)">查詢合法性檢查（程式做）</text>
+        <text x="162" y="373" font-size="9.5" fill="var(--node-sub)">4–12 英數詞 · 不重複 · 無程式碼符號</text>
+        <text x="162" y="386" font-size="9.5" fill="var(--node-sub)">無 comprehensive / evidence 等空泛詞</text>
+
+        <line x1="346" y1="369" x2="372" y2="369" stroke="currentColor" marker-end="url(#g2)"/>
+        <text x="359" y="362" text-anchor="middle" font-size="9" fill="var(--ink-faint)">≤3 條</text>
+
+        <rect x="374" y="338" width="196" height="62" rx="4" fill="var(--prc-bg)" stroke="var(--prc-bd)"/>
+        <text x="386" y="357" font-size="11.5" fill="var(--node-ink)">加權 RRF 併回排序</text>
+        <text x="386" y="373" font-size="9.5" font-family="ui-monospace, monospace" fill="var(--node-sub)">錨點 1.0 · 後續各 0.25 · k = 60</text>
+        <text x="386" y="386" font-size="9.5" fill="var(--node-sub)">原始敘述始終壓過後續查詢</text>
+
+        <line x1="570" y1="369" x2="596" y2="369" stroke="currentColor" marker-end="url(#g2)"/>
+
+        <rect x="598" y="338" width="196" height="62" rx="4" fill="var(--dat-bg)" stroke="var(--dat-bd)"/>
+        <text x="610" y="357" font-size="11.5" fill="var(--node-ink)">再讀 10 篇沒讀過的</text>
+        <text x="610" y="373" font-size="9.5" fill="var(--node-sub)">同樣每篇抽 3 段</text>
+        <text x="610" y="386" font-size="9.5" fill="var(--node-sub)">累積進證據集</text>
+
+        <!-- loop back -->
+        <line x1="696" y1="400" x2="696" y2="424" stroke="currentColor"/>
+        <line x1="696" y1="424" x2="118" y2="424" stroke="currentColor"/>
+        <line x1="118" y1="424" x2="118" y2="271" stroke="currentColor"/>
+        <line x1="118" y1="271" x2="148" y2="271" stroke="currentColor" marker-end="url(#g2)"/>
+        <text x="404" y="440" font-size="9.5" fill="var(--node-sub)">回到 judge，帶著更多證據再問一次</text>
+
+        <!-- exit -->
+        <line x1="346" y1="271" x2="856" y2="271" stroke="currentColor" marker-end="url(#g2)"/>
+        <text x="600" y="263" text-anchor="middle" font-size="9.5" fill="var(--node-sub)">enough = true（16 / 22 題）　或讀滿 60 篇強制離開（6 / 22 題）</text>
+
+        <rect x="858" y="240" width="222" height="62" rx="4" fill="var(--dat-bg)" stroke="var(--dat-bd)"/>
+        <text x="870" y="259" font-size="11.5" fill="var(--node-ink)">證據集</text>
+        <text x="870" y="275" font-size="9.5" fill="var(--node-sub)">實際讀取中位 56 篇（12–60）</text>
+        <text x="870" y="288" font-size="9.5" fill="var(--node-sub)">迭代中位 6 輪</text>
+
+        <!-- ROW 3 -->
+        <rect x="16" y="470" width="1088" height="172" rx="4" fill="none" stroke="var(--dash)" stroke-dasharray="6 4"/>
+        <text x="30" y="490" font-size="10" font-family="ui-monospace, monospace" letter-spacing="1.2" fill="var(--ink-faint)">STAGE 3–4 · 單次密集寫作與逐句驗證</text>
+
+        <rect x="30" y="528" width="92" height="56" rx="4" fill="var(--dat-bg)" stroke="var(--dat-bd)"/>
+        <text x="42" y="549" font-size="11" fill="var(--node-ink)">證據集</text>
+        <text x="42" y="564" font-size="9.5" fill="var(--node-sub)">中位 56 篇</text>
+
+        <line x1="122" y1="556" x2="142" y2="556" stroke="currentColor" marker-end="url(#g2)"/>
+
+        <rect x="144" y="518" width="196" height="76" rx="4" fill="var(--llm-bg)" stroke="var(--llm-bd)"/>
+        <text x="156" y="537" font-size="11.5" fill="var(--node-ink)">answer_generation</text>
+        <text x="156" y="553" font-size="9.5" fill="var(--node-sub)">不分批 —— 56 篇同時在上下文裡</text>
+        <text x="156" y="566" font-size="9.5" fill="var(--node-sub)">依 checklist 的 vital 面向組織段落</text>
+        <text x="156" y="579" font-size="9.5" fill="var(--node-sub)">引用按支持強度排序（官方只判第一個）</text>
+
+        <line x1="340" y1="556" x2="360" y2="556" stroke="currentColor" marker-end="url(#g2)"/>
+
+        <rect x="362" y="528" width="120" height="56" rx="4" fill="var(--dat-bg)" stroke="var(--dat-bd)"/>
+        <text x="374" y="549" font-size="10.5" fill="var(--node-ink)">58 句 · 每句 1 引用</text>
+        <text x="374" y="564" font-size="9.5" fill="var(--node-sub)">中位 1001 詞</text>
+
+        <line x1="482" y1="556" x2="502" y2="556" stroke="currentColor" marker-end="url(#g2)"/>
+
+        <rect x="504" y="518" width="196" height="76" rx="4" fill="var(--llm-bg)" stroke="var(--llm-bd)"/>
+        <text x="516" y="537" font-size="11.5" fill="var(--node-ink)">verify_revise · 每批 20 句</text>
+        <text x="516" y="553" font-size="9.5" fill="var(--node-sub)">重讀被引證據的句子層片段</text>
+        <text x="516" y="566" font-size="9.5" fill="var(--node-sub)">逐句 keep / rewrite / drop</text>
+        <text x="516" y="579" font-size="9.5" fill="var(--llm-bd)">改寫版沒過驗證就保留原句（fail-open）</text>
+
+        <line x1="700" y1="556" x2="720" y2="556" stroke="currentColor" marker-end="url(#g2)"/>
+
+        <rect x="722" y="518" width="164" height="76" rx="4" fill="var(--prc-bg)" stroke="var(--prc-bd)"/>
+        <text x="734" y="537" font-size="11.5" fill="var(--node-ink)">刪句至 1024 詞以內</text>
+        <text x="734" y="553" font-size="9.5" fill="var(--node-sub)">驗證的改寫會讓詞數回升</text>
+        <text x="734" y="566" font-size="9.5" fill="var(--node-sub)">逐句累加，一超過 1024 詞</text>
+        <text x="734" y="579" font-size="9.5" fill="var(--node-sub)">就從那句起整句捨棄</text>
+
+        <line x1="886" y1="556" x2="906" y2="556" stroke="currentColor" marker-end="url(#g2)"/>
+
+        <rect x="908" y="528" width="172" height="56" rx="4" fill="var(--in-bg)" stroke="var(--in-bd)" stroke-width="1.1"/>
+        <text x="920" y="549" font-size="11.5" fill="var(--node-ink)">RAG 提交檔</text>
+        <text x="920" y="564" font-size="9.5" fill="var(--node-ink)">FS 97.0% · NS 0.1% · 無一題超 1024 詞</text>
+      </svg>
+    </div>
+    <figcaption><b>Figure 2:</b> Iterative Evidence Loop with Passage-Level Reading, Checklist-Guided Dense Writing and Sentence-Level Verification.　候選池只有 1000 篇，但迴圈會反覆判斷、補查詢、加讀文件。<b>後續查詢必須通過程式端的規則過濾</b>才會併回排序；寫作是一次看完全部證據寫完整篇，每句只掛一個引用。</figcaption>
+  </figure>
+
+  <!-- ══════════ FIGURE 3 — C1B ══════════ -->
+  <figure>
+    <div class="scroll">
+      <svg viewBox="0 0 1120 470" role="img" aria-label="Figure 3：C1B 排序先驗。離線端用 22 題各 500 篇的 BM25 候選跑 cross-encoder ms-marco-MiniLM-L6-v2 產生一份版本化的排序檔；線上端在 VFs 的變動 k 決定文件集合與篇數之後、TREC 序列化之前，對第 4 名以後的文件做 RRF 混合重排，不新增文件也不改變 k。" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="g3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
+          <marker id="g3d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--llm-bd)"/></marker>
+        </defs>
+
+        <!-- 離線產生端 -->
+        <rect x="16" y="16" width="1088" height="150" rx="4" fill="none" stroke="var(--dash)" stroke-dasharray="6 4"/>
+        <text x="30" y="36" font-size="10" font-family="ui-monospace, monospace" letter-spacing="1.2" fill="var(--ink-faint)">離線產生端 · 與我們的管線完全分開，產物是版本化的檔案</text>
+
+        <rect x="34" y="72" width="128" height="52" rx="4" fill="var(--in-bg)" stroke="var(--in-bd)" stroke-width="1.1"/>
+        <text x="46" y="94" font-size="11.5" fill="var(--node-ink)">dev 22 題敘述</text>
+        <text x="46" y="110" font-size="9.5" fill="var(--node-sub)">canonical topics</text>
+
+        <line x1="162" y1="98" x2="188" y2="98" stroke="currentColor" marker-end="url(#g3)"/>
+
+        <rect x="190" y="72" width="180" height="52" rx="4" fill="var(--prc-bg)" stroke="var(--prc-bd)"/>
+        <text x="202" y="94" font-size="11.5" fill="var(--node-ink)">BM25 候選</text>
+        <text x="202" y="110" font-size="9.5" fill="var(--node-sub)">22 題 × 各 500 篇</text>
+
+        <line x1="370" y1="98" x2="396" y2="98" stroke="currentColor" marker-end="url(#g3)"/>
+
+        <rect x="398" y="66" width="290" height="64" rx="4" fill="var(--llm-bg)" stroke="var(--llm-bd)"/>
+        <text x="410" y="86" font-size="11.5" fill="var(--node-ink)">Cross-Encoder 重排</text>
+        <text x="410" y="102" font-size="9.5" fill="var(--node-sub)">ms-marco-MiniLM-L6-v2 · revision c5ee24cb…</text>
+        <text x="410" y="117" font-size="9.5" fill="var(--node-sub)">batch 32 · max_length 512 · 全離線</text>
+
+        <line x1="688" y1="98" x2="714" y2="98" stroke="currentColor" marker-end="url(#g3)"/>
+
+        <rect x="716" y="66" width="200" height="64" rx="4" fill="var(--dat-bg)" stroke="var(--dat-bd)"/>
+        <text x="728" y="86" font-size="11.5" fill="var(--node-ink)">C1B 排序先驗</text>
+        <text x="728" y="102" font-size="9.5" fill="var(--node-sub)">.trec，每題 1000 篇</text>
+        <text x="728" y="117" font-size="9.5" fill="var(--node-sub)">檔案不在就直接拋錯</text>
+
+        <!-- 插入點 -->
+        <rect x="16" y="196" width="1088" height="196" rx="4" fill="none" stroke="var(--dash)" stroke-dasharray="6 4"/>
+        <text x="30" y="216" font-size="10" font-family="ui-monospace, monospace" letter-spacing="1.2" fill="var(--ink-faint)">插入點 · VFs 的 STAGE 4 內部（Stage 1–3 一個字都沒改）</text>
+
+        <rect x="34" y="252" width="150" height="56" rx="4" fill="none" stroke="var(--dim)" stroke-dasharray="4 3"/>
+        <text x="46" y="274" font-size="11.5" fill="var(--dim)">VFs Stage 1–3</text>
+        <text x="46" y="291" font-size="9.5" fill="var(--dim)">檢索與重排，不動</text>
+
+        <line x1="184" y1="280" x2="210" y2="280" stroke="currentColor" marker-end="url(#g3)"/>
+
+        <rect x="212" y="246" width="196" height="68" rx="4" fill="var(--prc-bg)" stroke="var(--prc-bd)"/>
+        <text x="224" y="266" font-size="11.5" fill="var(--node-ink)">變動 k 選點</text>
+        <text x="224" y="282" font-size="9.5" fill="var(--node-sub)">先決定交哪些、交幾篇</text>
+        <text x="224" y="297" font-size="9.5" fill="var(--node-sub)">C1B 不參與這一步</text>
+
+        <line x1="408" y1="280" x2="434" y2="280" stroke="currentColor" marker-end="url(#g3)"/>
+        <text x="421" y="272" text-anchor="middle" font-size="9" fill="var(--ink-faint)">46 篇</text>
+
+        <rect x="436" y="234" width="318" height="92" rx="4" fill="var(--llm-bg)" stroke="var(--llm-bd)" stroke-width="1.8"/>
+        <text x="448" y="254" font-size="11.5" font-weight="600" fill="var(--node-ink)">★ C1B 保守排序先驗（新插入的唯一一步）</text>
+        <text x="448" y="272" font-size="10" font-family="ui-monospace, monospace" fill="var(--node-ink)">score(d) = 1/(60+VFs名次) + 0.25/(60+C1B名次)</text>
+        <text x="448" y="289" font-size="9.5" fill="var(--node-sub)">前 3 名直接保留（protectedHead = 3）</text>
+        <text x="448" y="304" font-size="9.5" fill="var(--node-sub)">只重排第 4 名之後 —— 不新增文件、不改變 k</text>
+        <text x="448" y="319" font-size="9.5" fill="var(--node-sub)">所以 Recall 與 MRR 必然不變</text>
+
+        <!-- 外部輸入 -->
+        <line x1="816" y1="130" x2="816" y2="200" stroke="var(--llm-bd)" stroke-width="1.4" stroke-dasharray="5 3"/>
+        <line x1="816" y1="200" x2="595" y2="200" stroke="var(--llm-bd)" stroke-width="1.4" stroke-dasharray="5 3"/>
+        <line x1="595" y1="200" x2="595" y2="232" stroke="var(--llm-bd)" stroke-width="1.4" stroke-dasharray="5 3" marker-end="url(#g3d)"/>
+        <text x="606" y="194" font-size="9.5" fill="var(--llm-bd)">外部輸入：版本化的 .trec，換題目就要重新產生</text>
+
+        <line x1="754" y1="280" x2="780" y2="280" stroke="currentColor" marker-end="url(#g3)"/>
+
+        <rect x="782" y="252" width="140" height="56" rx="4" fill="var(--prc-bg)" stroke="var(--prc-bd)"/>
+        <text x="794" y="274" font-size="11.5" fill="var(--node-ink)">TREC 序列化</text>
+        <text x="794" y="291" font-size="9.5" fill="var(--node-sub)">六欄格式</text>
+
+        <line x1="922" y1="280" x2="948" y2="280" stroke="currentColor" marker-end="url(#g3)"/>
+
+        <rect x="950" y="252" width="134" height="56" rx="4" fill="var(--in-bg)" stroke="var(--in-bd)" stroke-width="1.1"/>
+        <text x="962" y="274" font-size="11.5" fill="var(--node-ink)">R 提交檔</text>
+        <text x="962" y="291" font-size="9.5" fill="var(--node-ink)">集合與 k 同 VFs</text>
+
+        <!-- 實測 -->
+        <rect x="16" y="408" width="1088" height="50" rx="4" fill="none" stroke="var(--rule)"/>
+        <text x="30" y="428" font-size="10.5" fill="var(--ink-soft)">實測（dev22，rel≥2）：nDCG@10 0.741371 → 0.743397，總分 +0.002025 —— 但逐題是 6 勝 14 敗，</text>
+        <text x="30" y="445" font-size="10.5" fill="var(--ink-soft)">平均差 95% CI [−0.0122, +0.0162] 包含 0，六次隨機切半 0/6 同向。增益由單一題 +0.1117 撐起。</text>
+      </svg>
+    </div>
+    <figcaption><b>Figure 3:</b> C1B Conservative Rank Prior — an External, Post-Selection Reordering of the VFs Submission.　C1B 不是另一條管線，是<b>插在 VFs Stage 4 內部的單一步驟</b>：變動 k 先決定交哪些、交幾篇，之後才對第 4 名以後的文件做 RRF 微調（權重僅 0.25，VFs 原名次仍主導）。因此它<b>結構上不可能影響 Recall 與 MRR</b>。</figcaption>
+  </figure>
+
+  <section>
+    <h2>兩張圖的關係</h2>
+    <p><b>Figure 1</b> 是 R 任務的產出路徑，<b>Figure 2</b> 是 RAG 任務的。兩者<strong>各自獨立提交、不共用中間產物</strong> —— Figure 1 的候選池深 5000、Figure 2 的深 1000，是兩次不同的檢索。</p>
+    <p>兩張圖仍省略了工程細節（重試、限流退避、失敗補跑、分片）。逐條資料流與完整參數表見 <code>VFs_R_architecture.html</code> 與 <code>W5c_RAG_architecture.html</code>。</p>
+  </section>
+
+  <p class="foot">繪製慣例參考 <i>CFDA at TREC 2025 Retrieval-Augmented Generation Track (RAG)</i> 的 Figure 1 與 Figure 2。Figure 2 的重排深度、段落抽取數、融合方式與 fail-open 行為取自 <code>runs/ladder/W5c-pilot/config.json</code> 的 <code>layers</code> 區塊與 <code>.w5fork</code> 的實作。</p>
+
+</div>

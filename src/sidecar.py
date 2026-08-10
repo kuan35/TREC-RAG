@@ -44,7 +44,37 @@ os.makedirs(DOCTEXT_CACHE, exist_ok=True)
 _token = load_token()
 _encoder = None
 _encoder_lock = threading.Lock()
-_fetch_lock = threading.Lock()  # serialize remote fetches (100ms pacing)
+# Remote-fetch concurrency control.
+#
+# This used to be a single global Lock held ACROSS the whole fetch_doc() call.
+# That is a head-of-line block: fetch_doc retries internally (429 Retry-After,
+# 502/503/504 backoff of 10/20/40s, connection retries with a 30s timeout each),
+# so one unlucky document could hold the lock for minutes while every other
+# request piled up behind it. Under a 429 storm the queue never drains, the
+# server stops answering real requests entirely, and /health still passes
+# because it never touches this lock - which is exactly what a hang looks like.
+#
+# Now: a bounded semaphore caps in-flight remote fetches (still gentle on the
+# shared Pyserini service) and the pacing sleep is taken separately, so a slow
+# fetch delays only its own slot.
+_fetch_slots = threading.BoundedSemaphore(
+    int(os.environ.get("SIDECAR_FETCH_CONCURRENCY", "4")))
+_pace_lock = threading.Lock()
+_last_fetch_at = 0.0
+FETCH_PACE_SECONDS = float(os.environ.get("SIDECAR_FETCH_PACE", "0.1"))
+
+
+def _pace_fetch():
+    """Space out remote fetches globally without holding a lock during the
+    request itself."""
+    global _last_fetch_at
+    with _pace_lock:
+        now = time.monotonic()
+        wait = _last_fetch_at + FETCH_PACE_SECONDS - now
+        if wait > 0:
+            time.sleep(wait)
+            now = time.monotonic()
+        _last_fetch_at = now
 _raw_pool_texts = {}  # docid -> text, lazily loaded from cache/raw pools
 _raw_pool_loaded = set()
 
@@ -92,9 +122,9 @@ def get_doc_text(docid, qid=None):
     fpath = os.path.join(DOCTEXT_CACHE, f"{docid}.txt")
     if os.path.exists(fpath):
         return open(fpath, encoding="utf-8").read()
-    with _fetch_lock:
+    _pace_fetch()
+    with _fetch_slots:
         doc = fetch_doc(docid, _token, parse=True)
-        time.sleep(0.1)
     text = doc.get("text", "") if isinstance(doc, dict) else str(doc)
     try:
         parsed = json.loads(text)
