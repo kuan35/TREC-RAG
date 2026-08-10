@@ -13,6 +13,13 @@
 > `metrics.json`、`submission_variable_k.trec` 這類則是跑起來後才產生的
 > 執行期輸出檔，不是版控裡的靜態檔案。
 
+> **實際採用去交官方 119 題的版本，不是下面表格裡的 V0–V7**——那八版是
+> 早期的整合階段。R 用的是 `versions/VFs.ts` 的檢索設定（`VF` 原封繼承，
+> 只用 `R_ONLY=1` 跑檢索、不碰它的生成設定）+ 深尾 CE 重排；RAG 用的是
+> `W5c` 有界代理迴圈，程式在 `.w5fork/`，用 `.w5fork/scripts/w5c_official119.sh`
+> 啟動。完整選版依據見 `VERSIONS.md` §2.5–2.6（R）與 §3.6（RAG）；
+> dev22 最終數字見 repo 根目錄 `README.md`。
+
 ---
 
 ## 快速開始

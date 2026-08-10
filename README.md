@@ -14,17 +14,52 @@ Official test scores are organizer-run and not yet available. Recheck the
 [official guidelines](https://github.com/TREC-RAG/trec-rag-skills) before
 producing any further submission.
 
-## Individual development results (22-topic dev set)
+## Final adopted configuration (22-topic dev set)
 
-These results are from this line of individual development and predate the
-team merge. Development set of 22 topics, evaluated with RAGDoll-style
-official prompts, `gpt-oss-120b` as judge, and the official development
-nuggets. The merged pipeline's own development-set comparison across all
-eight integrated versions is in
-[pipeline/VERSIONS.md](pipeline/VERSIONS.md) and
-[pipeline/docs/BAKEOFF.md](pipeline/docs/BAKEOFF.md).
+These are the numbers for the exact configuration that produced the official
+119-topic submission. R is `versions/VFs.ts`'s retrieval policy (run with
+`R_ONLY=1`, inherited unchanged from `VF`) plus deep-tail cross-encoder
+reranking; RAG is the `W5c` bounded agentic loop, whose code lives in
+[pipeline/.w5fork/](pipeline/.w5fork/) and is launched via
+`.w5fork/scripts/w5c_official119.sh`. Full derivation and the selection
+rationale against every alternative tried are in
+[pipeline/VERSIONS.md](pipeline/VERSIONS.md) (RAG: §3.6; R: §2.5–2.6). The
+same numbers are reported in
+[decks/2026-08-10_R3_TREC-RAG_final.pdf](decks/2026-08-10_R3_TREC-RAG_final.pdf).
 
-### RAG task
+### RAG task — W5c
+
+| V_strict | A | FS (our judge) | FS (official convention) | NS | LLM calls/topic |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.4656 | 0.5298 | 97.0% | 98.1% | 0.1% | ~9.5 |
+
+W5c reads 12 documents initially, up to 10 more unseen documents per round
+(6 rounds max, 60 documents max), writes with source-bound dense generation,
+then verifies and reorders citations by strength. It ties the deeper,
+60-document `W5deep` configuration on coverage (paired delta +0.0002, not
+significant) while costing 31% less and scoring higher on citation support —
+see `pipeline/VERSIONS.md` §3.6 for the full comparison against every
+configuration tried.
+
+### Retrieval task — VFs + deep-tail CE
+
+| nDCG@10 | Recall@k | MAP | MRR | Mean k | Depth range |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.7456 | 0.2343 | 0.1432 | 0.9848 | 601 | 100-1000 (18 distinct depths) |
+
+Submitted depth `k` is chosen per narrative (relative-score threshold
+τ = 0.20 against the top-ranked document for that narrative), then ranks
+101 and below are reordered by a cross-encoder fused 1:1 with the BM25 pool
+order, scored against the full document text rather than a passage window.
+
+## Earlier experiments in this development line
+
+The tables below are from earlier points in this individual line of
+development. They predate both the W5c/VFs selection above and the team
+merge, and are kept only as a record of what was tried along the way — they
+are not the final numbers.
+
+### RAG task (superseded)
 
 | Configuration | Words | V_strict | A | FS | NS |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -32,7 +67,7 @@ eight integrated versions is in
 | Four-layer stack | 217 | 0.232 | 0.287 | 75.2% | 2.5% |
 | Dense writing, gpt-oss writer | 693 | 0.408 | 0.472 | 67.0% | 5.9% |
 | Dense writing, gpt-5.6-sol writer | 880 | 0.395 | 0.475 | 97.4% | 0.6% |
-| **Dense writing plus specificity rule** | **924** | **0.414** | **0.483** | **96.4%** | **0.3%** |
+| Dense writing plus specificity rule | 924 | 0.414 | 0.483 | 96.4% | 0.3% |
 
 V_strict is strict coverage over vital nuggets, A is coverage over all nuggets,
 FS is the share of sentence-citation pairs with full support, NS is the share
@@ -43,19 +78,22 @@ Answers were using only 21 percent of the official 1024-word budget; the dense
 writing prompt targets 900 to 1010 words with one atomic fact per sentence,
 organized by the topic's sub-aspects. This alone moved V_strict from 0.232 to
 0.408. Switching the writer to `gpt-5.6-sol` then removed the usual
-coverage-versus-support tradeoff.
+coverage-versus-support tradeoff. The line continued past this point (see
+`pipeline/VERSIONS.md`) to the W5c configuration reported above.
 
-### Retrieval task
+### Retrieval task (superseded)
 
 | Configuration | nDCG@10 | Recall@1000 |
 | --- | ---: | ---: |
 | Current submission ranking | 0.7435 | 0.2489 |
 | Fifteen-query pool, reranked | 0.6835 | 0.3092 |
-| **Splice: head 200 unchanged, tail from new pool** | **0.7435** | **0.3109** |
+| Splice: head 200 unchanged, tail from new pool | 0.7435 | 0.3109 |
 
 The splice recipe keeps the first 200 ranks exactly as they are, so head
 quality is provably unchanged, and appends the multi-query pool below that to
-recover recall.
+recover recall. Recall@1000 here is measured at a fixed depth of 1000 and is
+not comparable to Recall@k above, which is measured at each topic's actual
+variable submitted depth.
 
 ## Documentation
 
