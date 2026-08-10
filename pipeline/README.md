@@ -4,7 +4,14 @@
 
 一個資料夾裝完：程式、規格、評分器、分析工具。
 
-截止日 **2026-08-08**。
+截止日 **2026-08-08**。官方 119 題正式繳交結果在 `submission_official/`。
+
+> 這份 pipeline 原本是獨立資料夾，現在整合進 `kuan35/TREC-RAG` repo 底下成為
+> `pipeline/` 子目錄。文件裡凡是寫 `data/...`、`docs/PROJECT_STATUS.md`、
+> `docs/ROADMAP.md` 這類路徑，指的是**上一層 repo 根目錄**（`../data/`、
+> `../docs/`），不是 `pipeline/` 自己底下；`fusion_scores.json`、
+> `metrics.json`、`submission_variable_k.trec` 這類則是跑起來後才產生的
+> 執行期輸出檔，不是版控裡的靜態檔案。
 
 ---
 

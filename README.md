@@ -3,15 +3,26 @@
 Development code, experiments, and results for the TREC RAG 2026 Retrieval (R)
 and Retrieval-Augmented Generation (RAG) tasks over the ClimbMix-400b corpus.
 
-This is a development snapshot, not a frozen test submission. The track
-specification is still changing; recheck the
+This top-level tree is the individual development history behind this: baseline
+code, prompt experiments, and the 22-topic development results below. The
+final, team-merged pipeline that produced the official 119-topic submission
+(R + RAG) lives in [pipeline/](pipeline/); start there for the system that was
+actually submitted, including the submitted run files in
+[pipeline/submission_official/](pipeline/submission_official/).
+
+Official test scores are organizer-run and not yet available. Recheck the
 [official guidelines](https://github.com/TREC-RAG/trec-rag-skills) before
-producing any submission.
+producing any further submission.
 
-## Current results
+## Individual development results (22-topic dev set)
 
-Development set of 22 topics, evaluated with RAGDoll-style official prompts,
-`gpt-oss-120b` as judge, and the official development nuggets.
+These results are from this line of individual development and predate the
+team merge. Development set of 22 topics, evaluated with RAGDoll-style
+official prompts, `gpt-oss-120b` as judge, and the official development
+nuggets. The merged pipeline's own development-set comparison across all
+eight integrated versions is in
+[pipeline/VERSIONS.md](pipeline/VERSIONS.md) and
+[pipeline/docs/BAKEOFF.md](pipeline/docs/BAKEOFF.md).
 
 ### RAG task
 
@@ -50,6 +61,9 @@ recover recall.
 
 | Document | Contents |
 | --- | --- |
+| [pipeline/README.md](pipeline/README.md) | The final, team-merged pipeline: eight integrated versions, quick start, directory map |
+| [pipeline/docs/ARCHITECTURE.md](pipeline/docs/ARCHITECTURE.md) | Architecture of the merged system |
+| [pipeline/VERSIONS.md](pipeline/VERSIONS.md) | Version-by-version development log for the merged pipeline |
 | [docs/RAG_REPRODUCTION.md](docs/RAG_REPRODUCTION.md) | Step-by-step reproduction of the RAG pipeline, including every prompt and all configuration |
 | [docs/RESULTS.md](docs/RESULTS.md) | Full experiment log: what was tried, what worked, what did not, with measurements |
 | [docs/dense_answer_prompt_example.txt](docs/dense_answer_prompt_example.txt) | The dense answer prompt as actually rendered for one topic |
@@ -71,7 +85,7 @@ local model or an external CLI:
 | `/llm` | bridge to a CLI-hosted model (Codex CLI or Claude Code CLI) with an injection guard |
 | `/aspect_coverage` | embedding check of which checklist aspects an answer covers |
 
-**Runner** (TypeScript, in a separate workspace) is the per-topic agentic loop:
+**Runner** (TypeScript, in [pipeline/](pipeline/) for the merged system) is the per-topic agentic loop:
 anchor BM25 search, weighted RRF fusion, rerank, iterative document reading with
 an LLM sufficiency judge, dense answer generation, per-sentence verification,
 and citation ordering. Full details in
@@ -84,6 +98,7 @@ gracefully rather than aborting a topic.
 ## Repository layout
 
 ```text
+pipeline/                        Final team-merged pipeline; produced the official 119-topic submission
 config.py                        Shared paths and run settings
 data/topics/                     Development topics
 data/qrels/                      Three UMBRELA development qrels
@@ -195,9 +210,12 @@ use a fixed depth; only the submitted run must be variable-depth.
   overall answer relevance or redundancy.
 - NCHC and hosted Pyserini are shared services; transient rate limits can
   lengthen batch runs.
-- The current `runs/ladder/W5Final` artifact has two topics above the 1024-word
-  limit. The code fix is in place but those topics need re-running before
-  submission. See section 9 of the reproduction guide.
+- This line's own `runs/ladder/W5Final` artifact had two topics above the
+  1024-word limit; that issue is superseded by the merged pipeline, whose
+  submitted run in
+  [pipeline/submission_official/](pipeline/submission_official/) has been
+  checked against every word-limit and schema rule in the official spec with
+  zero warnings.
 
 ## References
 
