@@ -44,14 +44,14 @@ PYSERINI_TOKENS="$TOK" bash scripts/run_until_done.sh S1 2            # 反覆�
 
 | 版本         | 定哪個階段 | 內容                                                              | 狀態                                                                    |
 | ------------ | ---------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| **V0** | 基準       | baseline + 合規                                                   | ✅ 完成（提交檔 nDCG@k 0.6507 / V_strict 0.2274）                       |
-| **V1** | ④+①②⑥  | Q2D + Top-5000 + 三軌 head 重排                                   | ✅ 完成（提交檔 nDCG@k 0.7436 / V_strict 0.2426）                       |
-| **V2** | ⑦⑧⑨     | per-aspect + breadth-first                                        | ✅ 完成（提交檔 nDCG@k 0.7493 /**V_strict 0.4729**，但 NS 25.9%） |
+| **V0** | 基準       | baseline + 合規                                                   | 完成（提交檔 nDCG@k 0.6507 / V_strict 0.2274）                       |
+| **V1** | ④+①②⑥  | Q2D + Top-5000 + 三軌 head 重排                                   | 完成（提交檔 nDCG@k 0.7436 / V_strict 0.2426）                       |
+| **V2** | ⑦⑧⑨     | per-aspect + breadth-first                                        | 完成（提交檔 nDCG@k 0.7493 /**V_strict 0.4729**，但 NS 25.9%） |
 | **V3** | ⑨⑩       | 引用品質層（逐句驗證改寫 + 修好 grounded revision）× gpt-5.6-sol | 已重寫（原密集寫作版實測輸 V2 0.19，見下）                              |
 | **V4** | ①⑤       | Core Facet 多查詢 + splice-200                                    | 已寫                                                                    |
 | **V5** | ⑦         | 文件內段落定位 + 自適應預算                                       | 已寫                                                                    |
 | **V6** | ⑨         | Evidence Ledger 事後檢核（保住 per-aspect 生成）                  | 已寫                                                                    |
-| **V7** | 側翼 🏁    | 全整合                                                            | 已寫                                                                    |
+| **V7** | 側翼    | 全整合                                                            | 已寫                                                                    |
 
 A/B 變體：`V1b`（雙軌深度300）、**`V2b`（原子句：一句一事實一來源）**、`V4b`（tail-901）、`V5b`（固定 Top-20）、`V6b`（ledger 生成時強制，忠實移植）
 側翼：`S1`（尾段重選）、`S4`（列舉式句型）—— 已寫好未跑
@@ -82,7 +82,7 @@ V0 的 216 詞 / 5 refs 對照  baseline 實測的 **209.9 詞 / 5.1 refs** —�
 
 | 階段    | 贏家                                                                                | 依據                                                                                                                                                                                                                                                                                                                                        |
 | ------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ⑧ 寫作 | **per-aspect + breadth-first**（V2 那套）⚠️ **句型仍在對決中（V2b）** | 本線實測 V_strict**0.4729**（答案中位 994 詞）vs 密集寫作 **0.2824**（683 詞），22 題贏 20 題。密集寫作是把 245 詞拉到 693 詞的方法，我們的線本來就已經寫得更長更廣。但 V2 的 **FS 只有 18.4%** —— 30 句 × 33 詞、每句引 1.7 篇，沒有單一文件能支持一個混來源的句子。`V2b` 測相反的句型（60 句 × 16 詞、每句 1 篇） |
+| ⑧ 寫作 | **per-aspect + breadth-first**（V2 那套）**句型仍在對決中（V2b）** | 本線實測 V_strict**0.4729**（答案中位 994 詞）vs 密集寫作 **0.2824**（683 詞），22 題贏 20 題。密集寫作是把 245 詞拉到 693 詞的方法，我們的線本來就已經寫得更長更廣。但 V2 的 **FS 只有 18.4%** —— 30 句 × 33 詞、每句引 1.7 篇，沒有單一文件能支持一個混來源的句子。`V2b` 測相反的句型（60 句 × 16 詞、每句 1 篇） |
 | ⑩ 寫手 | **gpt-5.6-sol**                                                               | FS 67% → 96.4%、NS 5.9% → 0.3%，且 API $0                                                                                                                                                                                                                                                                                                 |
 | ① 查詢 | **Q2D + Core Facet 多查詢**（每 Core 一條 initial query + blind 第二輪）      | facet 22–0 全勝；blind 第二輪 R@1000 0.2506 → 0.3052；Sol 產的查詢 0.309 vs 0.296                                                                                                                                                                                                                                                         |
 | ⑤ 尾段 | **splice-200**                                                                | R@1000 +25%，nDCG@10 完全不變                                                                                                                                                                                                                                                                                                               |
@@ -108,7 +108,7 @@ integrated-pipeline/
 │   ├── V4.ts                + Core Facet + splice-200
 │   ├── V5.ts                + 篇內段落定位 + 自適應預算
 │   ├── V6.ts                + Evidence Ledger 事後檢核
-│   ├── V7.ts                + 側翼 🏁
+│   ├── V7.ts                + 側翼
 │   ├── V1b/V2b/V4b/V5b/V6b.ts  A/B 變體
 │   └── S1.ts / S4.ts        側翼
 ├── scripts/
@@ -168,8 +168,8 @@ Codex 橋是 HTTP sidecar，每次呼叫 shell 出一個 Codex CLI 行程，很�
 
 | 版本                                              |                              每題 LLM 呼叫 |     dev22 總計 |    全用 Sol（15s/次） |
 | ------------------------------------------------- | -----------------------------------------: | -------------: | --------------------: |
-| V2 全開                                           |                                        ~95 |          ~2100 | **8.7 小時** ❌ |
-| **V3**（per-aspect 保留，但走 base client） | **~5**（Sol 只做 revision + verify） | **~110** | **0.5 小時** ✅ |
+| V2 全開                                           |                                        ~95 |          ~2100 | **8.7 小時** |
+| **V3**（per-aspect 保留，但走 base client） | **~5**（Sol 只做 revision + verify） | **~110** | **0.5 小時** |
 
 所以只有**寫手**和**查詢生成**走 Sol，judge / 面向分解 / nugget 這些高頻角色留給 `gpt-oss-120b`。
 
@@ -230,9 +230,9 @@ dense 重排、Query2Doc、citation_verify / reattribute、nugget_loop、評分�
 
 | 階段                 | 原實作在哪                                                                                                                                     | 我們的狀況                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ⑨ evidence ledger   | `annie/peiju/src/trec-rag-2026/agentic-research/`（`finalize_research.ts` + `session_state.ts` + `schemas.ts`）                        | ✅**已忠實移植** → `evidence_ledger_v2.ts`。2026-08-01 起放在 **V6b** 而不是主幹 V6 —— 不是移植品質問題，是它「單次生成吃 12 篇固定證據包」的結構會取代 per-aspect，而那個結構實測輸 0.19。主幹 V6 改走事後檢核，忠實版單獨量。⚠️ 她的 `record_evidence.ts` 在原 repo 是 untracked、沒進版控 —— 照 schema + 測試斷言重建                                                                                                                                                                                                                                                                                  |
-| ⑦ 篇內段落定位      | `annie/peiju/.../agentic-research/find_in_document.ts`（79 行）`/tmp2/intern/kuan/TREC-RAG/src/passages.py`（136 行，512 詞 chunk + BM25） | ✅**已忠實移植** → `find_impl:"lines"`（V5 預設）。原本自建的字元視窗版保留成 `find_impl:"windows"`，切旗標就能比。kuan 的 Python 版是第三種做法，尚未移植                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| ① Core Facet 多查詢 | `andy/shaohuawu/.../worktrees/pi-serini-dynamic-core/`                                                                                       | ✅**已忠實移植** → `facet_queries.ts`。**逐字複製（md5 相同）**：9 支 prompt、15 支 schema、`src/lib/json_validation.ts`（他的 `compileJsonValidator`，相依 typebox）、`surface_query.ts` / `unicode_order.ts` / `unicode_case_folding.ts` + Unicode 17.0 case-folding 對照表。流程照他的四段走：拆解 → 確定性檢查 + 語意驗證 → repair → **repair 後再驗一次** → 每 Core 一條 initial query（8 條確定性檢查）→ **`blind_reformulation` 第二輪**（他實測最佳：R@1000 **0.3052**）。沒搬的只有可重現性機具（DurableArtifactStore / JCS / preflight / planned calls），與方法無關 |
+| ⑨ evidence ledger   | `annie/peiju/src/trec-rag-2026/agentic-research/`（`finalize_research.ts` + `session_state.ts` + `schemas.ts`）                        | **已忠實移植** → `evidence_ledger_v2.ts`。2026-08-01 起放在 **V6b** 而不是主幹 V6 —— 不是移植品質問題，是它「單次生成吃 12 篇固定證據包」的結構會取代 per-aspect，而那個結構實測輸 0.19。主幹 V6 改走事後檢核，忠實版單獨量。她的 `record_evidence.ts` 在原 repo 是 untracked、沒進版控 —— 照 schema + 測試斷言重建                                                                                                                                                                                                                                                                                  |
+| ⑦ 篇內段落定位      | `annie/peiju/.../agentic-research/find_in_document.ts`（79 行）`/tmp2/intern/kuan/TREC-RAG/src/passages.py`（136 行，512 詞 chunk + BM25） | **已忠實移植** → `find_impl:"lines"`（V5 預設）。原本自建的字元視窗版保留成 `find_impl:"windows"`，切旗標就能比。kuan 的 Python 版是第三種做法，尚未移植                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ① Core Facet 多查詢 | `andy/shaohuawu/.../worktrees/pi-serini-dynamic-core/`                                                                                       | **已忠實移植** → `facet_queries.ts`。**逐字複製（md5 相同）**：9 支 prompt、15 支 schema、`src/lib/json_validation.ts`（他的 `compileJsonValidator`，相依 typebox）、`surface_query.ts` / `unicode_order.ts` / `unicode_case_folding.ts` + Unicode 17.0 case-folding 對照表。流程照他的四段走：拆解 → 確定性檢查 + 語意驗證 → repair → **repair 後再驗一次** → 每 Core 一條 initial query（8 條確定性檢查）→ **`blind_reformulation` 第二輪**（他實測最佳：R@1000 **0.3052**）。沒搬的只有可重現性機具（DurableArtifactStore / JCS / preflight / planned calls），與方法無關 |
 
 **三個階段現在都是原作者的方法**，我們自建的只剩下不屬於任何人的整合層
 （POLICY 覆寫機制、版本檔、splice 前段保護、離線分析工具）。
